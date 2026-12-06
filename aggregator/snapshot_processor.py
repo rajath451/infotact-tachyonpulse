@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from typing import Any
 
 from sampler.async_profiler import VALID_MODES, utc_now_iso
@@ -17,6 +18,83 @@ def fold_frames(frames: list[str]) -> str:
 
 class SnapshotProcessor:
     """Aggregates folded_stack samples into stack_aggregate records and diffs snapshots."""
+
+    def parse_folded_lines(
+        self,
+        lines: str | Iterable[str],
+        pid: int,
+        mode: str = "wall",
+        timestamp: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Parse semicolon-delimited folded stack text lines into folded_stack records."""
+        if pid < 1:
+            raise ValueError("pid must be >= 1")
+        if mode not in VALID_MODES:
+            raise ValueError(f"Unsupported profiling mode {mode!r}")
+
+        raw_lines = lines.splitlines() if isinstance(lines, str) else lines
+        now_ts = timestamp or utc_now_iso()
+        parsed: list[dict[str, Any]] = []
+
+        for raw in raw_lines:
+            text = raw.strip()
+            if not text or text.startswith("#"):
+                continue
+
+            parts = text.rsplit(maxsplit=1)
+            if len(parts) != 2:
+                raise ValueError(f"Invalid folded stack line (expected '<stack> <count>'): {raw!r}")
+
+            stack_str, count_str = parts
+            try:
+                count = int(count_str)
+            except ValueError as exc:
+                raise ValueError(f"Invalid sample count in folded line {raw!r}") from exc
+            if count < 1:
+                raise ValueError("sample_count must be >= 1")
+
+            frames = [f.strip() for f in stack_str.split(";") if f.strip()]
+            if not frames:
+                raise ValueError(f"No stack frames found in folded line {raw!r}")
+
+            parsed.append(
+                {
+                    "type": "folded_stack",
+                    "timestamp": now_ts,
+                    "pid": int(pid),
+                    "mode": mode,
+                    "frames": frames,
+                    "sample_count": count,
+                }
+            )
+        return parsed
+
+    def process_folded_lines(
+        self,
+        lines: str | Iterable[str],
+        pid: int,
+        mode: str = "wall",
+    ) -> list[dict[str, Any]]:
+        """Parse raw folded lines and aggregate them directly into stack_aggregate records."""
+        samples = self.parse_folded_lines(lines=lines, pid=pid, mode=mode)
+        return self.process_samples(samples)
+
+    def build_batch_messages(
+        self,
+        aggregates: list[dict[str, Any]],
+        alerts: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Build schema-compliant websocketMessage envelopes for a streaming batch."""
+        messages = [self.to_websocket_message(agg) for agg in aggregates]
+        for alert in alerts or []:
+            messages.append(
+                {
+                    "event": "blocker_alert",
+                    "timestamp": alert["timestamp"],
+                    "data": alert,
+                }
+            )
+        return messages
 
     def process_samples(
         self,

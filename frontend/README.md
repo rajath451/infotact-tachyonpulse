@@ -1,16 +1,40 @@
-# React + Vite
+# TachyonPulse Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Real-time Application Performance Monitoring (APM) dashboard for **TachyonPulse**, built with React and Vite. Visualizes live folded call stacks as interactive flamegraphs and surfaces `asyncio` event-loop blocking alerts across `cpu`, `wall`, `gil`, and `exception` profiling modes.
 
-Currently, two official plugins are available:
+---
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Tech Stack
 
-## React Compiler
+- **Framework:** React + Vite (`frontend/`)
+- **Linting & Build:** ESLint, Vite bundler
+- **Data Contract:** [`docs/schema.json`](../docs/schema.json) (`TachyonPulse Shared Telemetry Schema`)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+---
 
-## Expanding the ESLint configuration
+## Project Structure
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```text
+frontend/
+├── public/
+│   ├── favicon.svg
+│   └── icons.svg
+├── src/
+│   ├── assets/
+│   ├── components/
+│   │   ├── AlertPanel.jsx       # Displays asyncio event-loop blocker warnings/critical alerts
+│   │   ├── FlameControls.jsx    # Profiling mode selector (cpu, wall, gil, exception) & controls
+│   │   ├── FlameGraph.jsx       # Interactive flamegraph visualization of folded call stacks
+│   │   └── Header.jsx           # Application header, target PID, and stream connection status
+│   ├── hooks/
+│   │   └── useTelemetry.js      # Manages WebSocket telemetry stream & offline mock fallback
+│   ├── mocks/
+│   │   └── flameData.json       # Schema-compliant mock stack aggregates, alerts, & WS frames
+│   ├── App.css
+│   ├── App.jsx
+│   ├── index.css
+│   └── main.jsx
+├── eslint.config.js
+├── index.html
+├── package.json
+└── vite.config.js

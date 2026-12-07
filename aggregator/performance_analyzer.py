@@ -4,7 +4,62 @@ from __future__ import annotations
 
 from collections import Counter
 import math
+import time
+import tracemalloc
 from typing import Any
+
+
+class ResourceTracker:
+    """Measures CPU time ratio and Python memory allocation delta across a workload."""
+
+    def __init__(self) -> None:
+        self._started_tracemalloc = False
+        self._wall_start = 0.0
+        self._cpu_start = 0.0
+        self._mem_start_bytes = 0
+        self.metrics: dict[str, float] | None = None
+
+    def start(self) -> None:
+        """Begin capturing CPU, wall, and memory baselines."""
+        if not tracemalloc.is_tracing():
+            tracemalloc.start()
+            self._started_tracemalloc = True
+        else:
+            tracemalloc.reset_peak()
+        current_bytes, _ = tracemalloc.get_traced_memory()
+        self._mem_start_bytes = current_bytes
+        self._wall_start = time.perf_counter()
+        self._cpu_start = time.process_time()
+
+    def stop(self) -> dict[str, float]:
+        """Finish capturing metrics and return CPU and memory spike measurements."""
+        wall_ms = max(0.001, (time.perf_counter() - self._wall_start) * 1000.0)
+        cpu_ms = max(0.0, (time.process_time() - self._cpu_start) * 1000.0)
+        current_bytes, peak_bytes = tracemalloc.get_traced_memory()
+        if self._started_tracemalloc:
+            tracemalloc.stop()
+            self._started_tracemalloc = False
+
+        mb = 1024.0 * 1024.0
+        delta_mb = (current_bytes - self._mem_start_bytes) / mb
+        peak_mb = peak_bytes / mb
+        cpu_ratio_pct = (cpu_ms / wall_ms) * 100.0
+
+        self.metrics = {
+            "wall_time_ms": round(wall_ms, 3),
+            "cpu_time_ms": round(cpu_ms, 3),
+            "cpu_ratio_pct": round(cpu_ratio_pct, 2),
+            "memory_delta_mb": round(delta_mb, 4),
+            "peak_memory_mb": round(peak_mb, 4),
+        }
+        return dict(self.metrics)
+
+    def __enter__(self) -> ResourceTracker:
+        self.start()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.stop()
 
 
 def _percentile(sorted_values: list[float], pct: float) -> float:
@@ -97,6 +152,7 @@ class PerformanceAnalyzer:
         blocker_alerts: list[dict[str, Any]],
         lag_samples_ms: list[float] | None = None,
         overhead_result: dict[str, Any] | None = None,
+        resource_metrics: dict[str, float] | None = None,
         top_n: int = 5,
     ) -> dict[str, Any]:
         """Produce a unified performance report across stacks, blockers, lag, and overhead."""
@@ -119,4 +175,6 @@ class PerformanceAnalyzer:
         }
         if overhead_result is not None:
             report["overhead"] = overhead_result
+        if resource_metrics is not None:
+            report["resource_metrics"] = resource_metrics
         return report

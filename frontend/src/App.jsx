@@ -1,29 +1,60 @@
+import { useState } from "react";
+import FlameGraph from "./components/FlameGraph";
+import flameData from "./mocks/flameData.json";
 
-const App = () => {
+const MODES = ["all", "cpu", "wall", "gil", "exception"];
+
+export default function App() {
+  const [mode, setMode] = useState("all");
+  const pid = flameData.metadata?.pid ?? "N/A";
+
   return (
-    <div className="app-shell">
-      <header className="app-header">
-        <h1>TachyonPulse APM Dashboard</h1>
-        <p>Day 1 Scaffold</p>
+    <main style={{ maxWidth: 1120, margin: "0 auto", padding: 24, fontFamily: "system-ui, sans-serif" }}>
+      <header
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 12,
+          marginBottom: 20,
+        }}
+      >
+        <div>
+          <h1 style={{ margin: 0, fontSize: 24 }}>TachyonPulse APM</h1>
+          <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 14 }}>
+            Target PID: {pid} · Mock Fixture Mode
+          </p>
+        </div>
+
+        <div role="group" aria-label="Profiling mode filter" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {MODES.map((itemMode) => {
+            const active = mode === itemMode;
+            return (
+              <button
+                key={itemMode}
+                type="button"
+                onClick={() => setMode(itemMode)}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 6,
+                  border: active ? "1px solid #0f172a" : "1px solid #cbd5e1",
+                  background: active ? "#0f172a" : "#ffffff",
+                  color: active ? "#ffffff" : "#0f172a",
+                  cursor: "pointer",
+                  fontWeight: active ? 600 : 400,
+                  textTransform: "uppercase",
+                  fontSize: 12,
+                }}
+              >
+                {itemMode}
+              </button>
+            );
+          })}
+        </div>
       </header>
 
-      <main className="app-main">
-        <section className="flamegraph-panel" aria-label="Flamegraph Viewer">
-          <h2>Flamegraph & amp; Controls</h2>
-          <p>Interactive d3-flame-graph </p>
-        </section>
-
-        <aside className="alerts-panel" aria-label="Event-Loop Blocker Alerts">
-          <h2>Event-Loop Blocker Alerts</h2>
-          <p> 20ms coroutine blocker warnings</p>
-        </aside>
-      </main>
-
-      <footer className="app-footer">
-        <small>Live telemetry stream.</small>
-      </footer>
-    </div>
-  )
+      <FlameGraph mode={mode} />
+    </main>
+  );
 }
-
-export default App

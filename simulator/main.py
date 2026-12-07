@@ -7,6 +7,8 @@ import logging
 
 from fastapi import FastAPI
 
+from simulator.routes.stress import router as stress_router
+
 logger = logging.getLogger(__name__)
 
 SERVICE_NAME = "TachyonPulse Simulator"
@@ -104,6 +106,7 @@ app = FastAPI(
     version=APP_VERSION,
     lifespan=lifespan,
 )
+app.include_router(stress_router)
 
 
 @app.get("/health", tags=["Health"])

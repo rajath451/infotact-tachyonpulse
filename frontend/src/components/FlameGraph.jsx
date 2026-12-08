@@ -1,23 +1,44 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import * as d3 from "d3";
 import flamegraph from "d3-flame-graph";
 import flameData from "../mocks/flameData.json";
 import { buildFlameTree } from "../utils/flameTree";
 
-export default function FlameGraph({ mode = "all" }) {
+const FlameGraph = forwardRef(function FlameGraph(
+  {
+    aggregates = flameData.stack_aggregates ?? [],
+    mode = "all",
+    searchQuery = "",
+    pid = flameData.metadata?.pid ?? "mock",
+  },
+  ref
+) {
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const [selectedFrame, setSelectedFrame] = useState(null);
 
+  useImperativeHandle(ref, () => ({
+    resetZoom: () => {
+      if (chartRef.current) {
+        chartRef.current.resetZoom();
+      }
+      setSelectedFrame(null);
+    },
+  }));
+
   const filteredAggregates = useMemo(() => {
-    const list = flameData.stack_aggregates ?? [];
-    if (!mode || mode === "all") return list;
-    return list.filter((entry) => entry.mode === mode);
-  }, [mode]);
+    const query = searchQuery.trim().toLowerCase();
+
+    return aggregates.filter((entry) => {
+      const matchesMode = !mode || mode === "all" || entry.mode === mode;
+      const matchesSearch = !query || (entry.stack && entry.stack.toLowerCase().includes(query));
+      return matchesMode && matchesSearch;
+    });
+  }, [aggregates, mode, searchQuery]);
 
   const tree = useMemo(
-    () => buildFlameTree(filteredAggregates, `pid:${flameData.metadata?.pid ?? "mock"}`),
-    [filteredAggregates]
+    () => buildFlameTree(filteredAggregates, `pid:${pid ?? "mock"}`),
+    [filteredAggregates, pid]
   );
 
   useEffect(() => {
@@ -47,36 +68,37 @@ export default function FlameGraph({ mode = "all" }) {
     };
   }, [tree]);
 
-  const handleResetZoom = () => {
-    if (chartRef.current) {
-      chartRef.current.resetZoom();
-      setSelectedFrame(null);
-    }
-  };
-
   return (
-    <section>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <h2>FlameGraph ({mode})</h2>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span>Total Samples: {tree.value}</span>
-          <button type="button" onClick={handleResetZoom}>
-            Reset Zoom
-          </button>
-        </div>
+    <section
+      style={{
+        border: "1px solid #e2e8f0",
+        borderRadius: 8,
+        padding: 16,
+        background: "#ffffff",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 10 }}>
+        <h2 style={{ margin: 0, fontSize: 16 }}>
+          FlameGraph ({mode}){searchQuery.trim() ? ` · "${searchQuery.trim()}"` : ""}
+        </h2>
+        <span style={{ fontSize: 13, color: "#475569" }}>Total Samples: {tree.value}</span>
       </div>
 
       {selectedFrame && (
-        <p>
+        <p style={{ margin: "0 0 12px", fontSize: 13, color: "#0f172a" }}>
           Inspected: <strong>{selectedFrame.name}</strong> — {selectedFrame.value} samples
         </p>
       )}
 
       {tree.value === 0 ? (
-        <p>No stack aggregate samples match mode "{mode}".</p>
+        <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
+          No stack aggregate samples match the current mode or search filter.
+        </p>
       ) : (
         <div ref={containerRef} />
       )}
     </section>
   );
-}
+});
+
+export default FlameGraph;

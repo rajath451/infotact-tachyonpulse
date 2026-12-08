@@ -7,6 +7,7 @@ import logging
 
 from fastapi import FastAPI
 
+from simulator.routes.blockers import router as blockers_router
 from simulator.routes.stress import router as stress_router
 
 logger = logging.getLogger(__name__)
@@ -107,6 +108,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(stress_router)
+app.include_router(blockers_router)
 
 
 @app.get("/health", tags=["Health"])

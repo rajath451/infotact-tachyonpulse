@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 from sampler.permissions import PermissionCheckError, check_permissions
+from sampler.modes import DEFAULT_MODE, mode_flags
 
 # Flag names live here so they are easy to fix if Python 3.15 changes them.
 # Verify with: python3.15 -m profiling.sampling attach --help
@@ -18,7 +19,9 @@ class AttachError(Exception):
     """Raised when attaching to or sampling the target fails."""
 
 
-def build_command(pid, freq, duration, output_path, python_exe=None):
+def build_command(pid, freq, duration, output_path, python_exe=None,
+                  mode=DEFAULT_MODE, all_threads=False):
+
     """Build the Tachyon attach command line (no target edits needed)."""
     return [
         python_exe or sys.executable,
@@ -27,11 +30,13 @@ def build_command(pid, freq, duration, output_path, python_exe=None):
         FLAG_DURATION, str(int(duration)),
         FLAG_COLLAPSED,
         FLAG_OUTPUT, str(output_path),
-        str(pid),
+        *mode_flags(mode, all_threads),
+str(pid),
     ]
 
+def attach_and_sample(pid, freq=1000, duration=10.0, python_exe=None,
+                      mode=DEFAULT_MODE, all_threads=False):
 
-def attach_and_sample(pid, freq=1000, duration=10.0, python_exe=None):
     """Attach to `pid`, sample it, and return raw folded stack lines.
 
     Each line looks like: "frame_a;frame_b;frame_c 12"
@@ -46,7 +51,8 @@ def attach_and_sample(pid, freq=1000, duration=10.0, python_exe=None):
     # 2. Run Tachyon as an external process.
     with tempfile.TemporaryDirectory() as tmp:
         out_file = Path(tmp) / "samples.collapsed"
-        cmd = build_command(pid, freq, duration, out_file, python_exe)
+                cmd = build_command(pid, freq, duration, out_file, python_exe,
+                            mode, all_threads)
         try:
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=duration + 30

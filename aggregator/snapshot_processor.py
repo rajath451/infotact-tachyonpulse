@@ -57,17 +57,63 @@ class SnapshotProcessor:
             if not frames:
                 raise ValueError(f"No stack frames found in folded line {raw!r}")
 
-            parsed.append(
-                {
-                    "type": "folded_stack",
-                    "timestamp": now_ts,
-                    "pid": int(pid),
-                    "mode": mode,
-                    "frames": frames,
-                    "sample_count": count,
-                }
-            )
+            thread_id: int | None = None
+            if len(frames) > 1 and frames[0].startswith("tid:") and frames[0][4:].isdigit():
+                thread_id = int(frames[0][4:])
+                frames = frames[1:]
+
+            record: dict[str, Any] = {
+                "type": "folded_stack",
+                "timestamp": now_ts,
+                "pid": int(pid),
+                "mode": mode,
+                "frames": frames,
+                "sample_count": count,
+            }
+            if thread_id is not None:
+                record["thread_id"] = thread_id
+            parsed.append(record)
         return parsed
+
+    def filter_by_mode(
+        self,
+        records: Iterable[dict[str, Any]],
+        mode: str,
+    ) -> list[dict[str, Any]]:
+        """Return only records matching the requested profiling mode."""
+        if mode not in VALID_MODES:
+            raise ValueError(f"Unsupported profiling mode {mode!r}")
+        return [item for item in records if item.get("mode") == mode]
+
+    def summarize_threads(
+        self,
+        samples: Iterable[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Summarize sample counts and percentage shares grouped by thread_id."""
+        counts: dict[str, int] = defaultdict(int)
+        total = 0
+        for sample in samples:
+            tid = sample.get("thread_id")
+            key = str(tid) if tid is not None else "unknown"
+            cnt = int(sample.get("sample_count", 1))
+            if cnt < 1:
+                raise ValueError("sample_count must be >= 1")
+            counts[key] += cnt
+            total += cnt
+
+        if total == 0:
+            return []
+
+        summary = [
+            {
+                "thread_id": int(k) if k.isdigit() else k,
+                "sample_count": cnt,
+                "percentage": round((cnt / total) * 100.0, 2),
+            }
+            for k, cnt in counts.items()
+        ]
+        summary.sort(key=lambda item: (-item["sample_count"], str(item["thread_id"])))
+        return summary
 
     def process_folded_lines(
         self,

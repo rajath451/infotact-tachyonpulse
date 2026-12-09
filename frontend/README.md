@@ -1,12 +1,13 @@
 # TachyonPulse Frontend
 
-Real-time Application Performance Monitoring (APM) dashboard for **TachyonPulse**, built with React and Vite. Visualizes live folded call stacks as interactive flamegraphs and surfaces `asyncio` event-loop blocking alerts across `cpu`, `wall`, `gil`, and `exception` profiling modes.
+Real-time Application Performance Monitoring (APM) dashboard for **TachyonPulse**, built with React and Vite. Visualizes live folded call stacks as interactive flame graphs and surfaces `asyncio` event-loop blocking alerts across `all`, `cpu`, `wall`, `gil`, and `exception` profiling modes.
 
 ---
 
 ## Tech Stack
 
 - **Framework:** React + Vite (`frontend/`)
+- **Visualization:** `d3`, `d3-flame-graph`
 - **Linting & Build:** ESLint, Vite bundler
 - **Data Contract:** [`docs/schema.json`](../docs/schema.json) (`TachyonPulse Shared Telemetry Schema`)
 
@@ -23,13 +24,15 @@ frontend/
 │   ├── assets/
 │   ├── components/
 │   │   ├── AlertPanel.jsx       # Displays asyncio event-loop blocker warnings/critical alerts
-│   │   ├── FlameControls.jsx    # Profiling mode selector (cpu, wall, gil, exception) & controls
-│   │   ├── FlameGraph.jsx       # Interactive flamegraph visualization of folded call stacks
+│   │   ├── FlameControls.jsx    # Profiling mode selector, frame search, zoom reset & mock/live toggle
+│   │   ├── FlameGraph.jsx       # Responsive d3-flame-graph visualization & frame inspector
 │   │   └── Header.jsx           # Application header, target PID, and stream connection status
 │   ├── hooks/
 │   │   └── useTelemetry.js      # Manages WebSocket telemetry stream & offline mock fallback
 │   ├── mocks/
 │   │   └── flameData.json       # Schema-compliant mock stack aggregates, alerts, & WS frames
+│   ├── utils/
+│   │   └── flameTree.js         # Converts semicolon-delimited call stacks into hierarchical trees
 │   ├── App.css
 │   ├── App.jsx
 │   ├── index.css
@@ -38,3 +41,37 @@ frontend/
 ├── index.html
 ├── package.json
 └── vite.config.js
+```
+
+---
+
+## Setup & Commands
+
+Run commands from inside the `frontend/` directory:
+
+```powershell
+npm install
+npm run dev
+npm run lint
+npm run build
+```
+
+### Environment Variables
+
+- `VITE_WS_URL` (optional): WebSocket endpoint for live telemetry streaming. Defaults to `ws://localhost:8000/ws/telemetry` when unset.
+
+---
+
+## Key Modules
+
+- **`src/utils/flameTree.js` (`buildFlameTree`)**: Transforms semicolon-delimited `stack` strings and `sample_count` entries into `{ name, value, children }` nodes sorted by descending sample count.
+- **`src/hooks/useTelemetry.js` (`useTelemetry`)**: Connects to `VITE_WS_URL` for `stack_update`, `blocker_alert`, and `status` events per `docs/schema.json`, and falls back to `src/mocks/flameData.json` in mock mode.
+- **`src/components/FlameGraph.jsx`**: Filters aggregates by active profiling mode and search query, tracks width via `ResizeObserver`, renders `d3-flame-graph`, supports click inspection, and exposes `resetZoom()`.
+- **`src/components/FlameControls.jsx`**: Provides mode filters (`all`, `cpu`, `wall`, `gil`, `exception`), frame search input, Mock vs. Live WS toggle, zoom reset button, and connection status indicator.
+- **`src/components/AlertPanel.jsx`**: Renders `warning` and `critical` blocker alerts with coroutine name, measured vs. threshold duration (`ms`), and message.
+
+---
+
+## Verification 
+
+Run `npm run lint` and `npm run build` inside `frontend/` and confirm zero errors.

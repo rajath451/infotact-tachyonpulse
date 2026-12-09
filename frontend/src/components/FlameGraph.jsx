@@ -16,6 +16,7 @@ const FlameGraph = forwardRef(function FlameGraph(
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const [selectedFrame, setSelectedFrame] = useState(null);
+  const [containerWidth, setContainerWidth] = useState(800);
 
   useImperativeHandle(ref, () => ({
     resetZoom: () => {
@@ -25,6 +26,31 @@ const FlameGraph = forwardRef(function FlameGraph(
       setSelectedFrame(null);
     },
   }));
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const measured = el.clientWidth;
+      if (measured > 0) {
+        setContainerWidth(Math.max(measured, 320));
+      }
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => {
+        updateWidth();
+      });
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener("resize", updateWidth);
+    return () => window.removeEventListener("resize", updateWidth);
+  }, []);
 
   const filteredAggregates = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -47,9 +73,8 @@ const FlameGraph = forwardRef(function FlameGraph(
 
     d3.select(el).selectAll("*").remove();
 
-    const width = Math.max(el.clientWidth || 800, 320);
     const chart = flamegraph()
-      .width(width)
+      .width(containerWidth)
       .cellHeight(22)
       .transitionDuration(250)
       .selfValue(false)
@@ -66,7 +91,7 @@ const FlameGraph = forwardRef(function FlameGraph(
     return () => {
       d3.select(el).selectAll("*").remove();
     };
-  }, [tree]);
+  }, [tree, containerWidth]);
 
   return (
     <section
@@ -95,7 +120,7 @@ const FlameGraph = forwardRef(function FlameGraph(
           No stack aggregate samples match the current mode or search filter.
         </p>
       ) : (
-        <div ref={containerRef} />
+        <div ref={containerRef} style={{ width: "100%", overflowX: "auto" }} />
       )}
     </section>
   );

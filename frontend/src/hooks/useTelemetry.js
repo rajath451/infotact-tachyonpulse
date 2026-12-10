@@ -36,13 +36,26 @@ export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
     socket.onmessage = (event) => {
       try {
         const msg = JSON.parse(event.data);
-        if (msg.event === "stack_update" && msg.payload) {
-          const incoming = Array.isArray(msg.payload) ? msg.payload : [msg.payload];
-          setLiveAggregates((prev) => [...prev, ...incoming].slice(-200));
-        } else if (msg.event === "blocker_alert" && msg.payload) {
-          setLiveAlerts((prev) => [msg.payload, ...prev].slice(0, 50));
-        } else if (msg.event === "status" && msg.payload?.pid) {
-          setLivePid(msg.payload.pid);
+        const eventType = msg.event ?? msg.type;
+        const body = msg.data ?? msg.payload;
+
+        if (!body) return;
+
+        if (eventType === "stack_update") {
+          const rawAggregates = Array.isArray(body)
+            ? body
+            : Array.isArray(body.stack_aggregates)
+              ? body.stack_aggregates
+              : [body];
+          setLiveAggregates((prev) => [...prev, ...rawAggregates].slice(-200));
+
+          if (!Array.isArray(body) && body.pid !== undefined) {
+            setLivePid(body.pid);
+          }
+        } else if (eventType === "blocker_alert") {
+          setLiveAlerts((prev) => [body, ...prev].slice(0, 50));
+        } else if (eventType === "status" && body.pid !== undefined) {
+          setLivePid(body.pid);
         }
       } catch {
         // Ignore malformed WebSocket frames

@@ -65,8 +65,8 @@ npm run build
 ## Key Modules
 
 - **`src/utils/flameTree.js` (`buildFlameTree`)**: Transforms semicolon-delimited `stack` strings and `sample_count` entries into `{ name, value, children }` nodes sorted by descending sample count.
-- **`src/hooks/useTelemetry.js` (`useTelemetry`)**: Connects to `VITE_WS_URL` for `stack_update`, `blocker_alert`, and `status` events per `docs/schema.json`, and falls back to `src/mocks/flameData.json` in mock mode.
-- **`src/components/FlameGraph.jsx`**: Filters aggregates by active profiling mode and search query, tracks width via `ResizeObserver`, renders `d3-flame-graph`, supports click inspection, and exposes `resetZoom()`.
+- **`src/hooks/useTelemetry.js` (`useTelemetry`)**: Connects to `VITE_WS_URL` for `stack_update`, `blocker_alert`, and `status` events per `docs/schema.json` (accepting `data` or `payload` message fields), and falls back to `src/mocks/flameData.json` in mock mode.
+- **`src/components/FlameGraph.jsx`**: Filters aggregates by active profiling mode and search query, tracks width via `ResizeObserver`, renders `d3-flame-graph`, shows hover tooltips (sample count and percentage share) plus click inspection, and exposes `resetZoom()`.
 - **`src/components/FlameControls.jsx`**: Provides mode filters (`all`, `cpu`, `wall`, `gil`, `exception`), frame search input, Mock vs. Live WS toggle, zoom reset button, and connection status indicator.
 - **`src/components/AlertPanel.jsx`**: Renders `warning` and `critical` blocker alerts with coroutine name, measured vs. threshold duration (`ms`), and message.
 

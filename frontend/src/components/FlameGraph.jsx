@@ -16,6 +16,7 @@ const FlameGraph = forwardRef(function FlameGraph(
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const [selectedFrame, setSelectedFrame] = useState(null);
+  const [hoveredFrame, setHoveredFrame] = useState(null);
   const [containerWidth, setContainerWidth] = useState(800);
 
   useImperativeHandle(ref, () => ({
@@ -73,6 +74,11 @@ const FlameGraph = forwardRef(function FlameGraph(
 
     d3.select(el).selectAll("*").remove();
 
+    const getSharePercent = (value) => {
+      if (!tree.value || tree.value <= 0) return "0.0";
+      return ((value / tree.value) * 100).toFixed(1);
+    };
+
     const chart = flamegraph()
       .width(containerWidth)
       .cellHeight(22)
@@ -82,8 +88,23 @@ const FlameGraph = forwardRef(function FlameGraph(
         setSelectedFrame({
           name: node.data.name,
           value: node.data.value,
+          percent: getSharePercent(node.data.value),
         });
       });
+
+    if (typeof chart.onHover === "function") {
+      chart.onHover((node) => {
+        if (!node || !node.data) {
+          setHoveredFrame(null);
+          return;
+        }
+        setHoveredFrame({
+          name: node.data.name,
+          value: node.data.value,
+          percent: getSharePercent(node.data.value),
+        });
+      });
+    }
 
     chartRef.current = chart;
     d3.select(el).datum(tree).call(chart);
@@ -102,16 +123,41 @@ const FlameGraph = forwardRef(function FlameGraph(
         background: "#ffffff",
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 10 }}>
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 12,
+          marginBottom: 10,
+        }}
+      >
         <h2 style={{ margin: 0, fontSize: 16 }}>
           FlameGraph ({mode}){searchQuery.trim() ? ` · "${searchQuery.trim()}"` : ""}
         </h2>
         <span style={{ fontSize: 13, color: "#475569" }}>Total Samples: {tree.value}</span>
       </div>
 
+      {hoveredFrame && (
+        <div
+          style={{
+            marginBottom: 10,
+            padding: "6px 10px",
+            borderRadius: 6,
+            background: "#f8fafc",
+            border: "1px solid #cbd5e1",
+            fontSize: 12,
+            color: "#0f172a",
+          }}
+        >
+          <strong>{hoveredFrame.name}</strong> — {hoveredFrame.value} samples ({hoveredFrame.percent}%)
+        </div>
+      )}
+
       {selectedFrame && (
         <p style={{ margin: "0 0 12px", fontSize: 13, color: "#0f172a" }}>
           Inspected: <strong>{selectedFrame.name}</strong> — {selectedFrame.value} samples
+          {selectedFrame.percent ? ` (${selectedFrame.percent}%)` : ""}
         </p>
       )}
 
@@ -120,7 +166,11 @@ const FlameGraph = forwardRef(function FlameGraph(
           No stack aggregate samples match the current mode or search filter.
         </p>
       ) : (
-        <div ref={containerRef} style={{ width: "100%", overflowX: "auto" }} />
+        <div
+          ref={containerRef}
+          onMouseLeave={() => setHoveredFrame(null)}
+          style={{ width: "100%", overflowX: "auto" }}
+        />
       )}
     </section>
   );

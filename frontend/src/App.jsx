@@ -1,3 +1,4 @@
+import Header from "./components/Header";
 import { useRef, useState } from "react";
 import AlertPanel from "./components/AlertPanel";
 import FlameControls from "./components/FlameControls";
@@ -17,12 +18,14 @@ export default function App() {
 
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: 24, fontFamily: "system-ui, sans-serif" }}>
-      <header style={{ marginBottom: 18 }}>
-        <h1 style={{ margin: 0, fontSize: 24 }}>TachyonPulse APM</h1>
-        <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 14 }}>
-          Target PID: {pid ?? "N/A"} · Source: {useMock ? "Mock Fixture" : "Live Telemetry Stream"}
-        </p>
-      </header>
+      <div style={{ marginBottom: 18 }}>
+        <Header
+          pid={pid ?? "N/A"}
+          mode={mode}
+          source={useMock ? "mock" : "live"}
+          status={status}
+        />
+      </div>
 
       <FlameControls
         mode={mode}

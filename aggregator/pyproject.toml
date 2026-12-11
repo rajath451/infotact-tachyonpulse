@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "tachyonpulse-aggregator"
+version = "0.1.0"
+description = "Native Rust/PyO3 folded-stack parser and HashMap aggregator for TachyonPulse."
+requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[tool.maturin]
+module-name = "tachyonpulse_aggregator"
+features = ["pyo3/extension-module"]

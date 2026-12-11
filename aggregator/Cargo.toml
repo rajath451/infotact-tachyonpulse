@@ -1,0 +1,16 @@
+[package]
+name = "tachyonpulse_aggregator"
+version = "0.1.0"
+edition = "2021"
+description = "Rust/PyO3 folded-stack parser, HashMap aggregator, and blocker helper for TachyonPulse."
+
+[lib]
+name = "tachyonpulse_aggregator"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+pyo3 = { version = "0.27", features = ["abi3-py311", "generate-import-lib"] }

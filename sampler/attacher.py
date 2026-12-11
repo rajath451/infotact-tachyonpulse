@@ -31,7 +31,7 @@ def build_command(pid, freq, duration, output_path, python_exe=None,
         FLAG_COLLAPSED,
         FLAG_OUTPUT, str(output_path),
         *mode_flags(mode, all_threads),
-str(pid),
+        str(pid),
     ]
 
 def attach_and_sample(pid, freq=1000, duration=10.0, python_exe=None,
@@ -51,7 +51,7 @@ def attach_and_sample(pid, freq=1000, duration=10.0, python_exe=None,
     # 2. Run Tachyon as an external process.
     with tempfile.TemporaryDirectory() as tmp:
         out_file = Path(tmp) / "samples.collapsed"
-                cmd = build_command(pid, freq, duration, out_file, python_exe,
+        cmd = build_command(pid, freq, duration, out_file, python_exe,
                             mode, all_threads)
         try:
             result = subprocess.run(

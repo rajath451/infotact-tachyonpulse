@@ -1,6 +1,8 @@
 """Command-line interface for the TachyonPulse sampler."""
 import argparse
 
+from sampler.modes import DEFAULT_MODE, SamplingMode
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -10,6 +12,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pid", type=int, required=True, help="Target process ID")
     parser.add_argument("--freq", type=int, default=1000, help="Sampling frequency in Hz (default: 1000)")
     parser.add_argument("--duration", type=float, default=10.0, help="Sampling duration in seconds (default: 10)")
+    parser.add_argument(
+        "--mode",
+        type=str.lower,
+        choices=[mode.value for mode in SamplingMode],
+        default=DEFAULT_MODE.value,
+        help=f"Profiling mode (default: {DEFAULT_MODE.value})",
+    )
+    parser.add_argument(
+        "--all-threads",
+        action="store_true",
+        help="Sample all threads instead of the main thread only",
+    )
     return parser
 
 

@@ -58,7 +58,7 @@ npm run build
 
 ### Environment Variables
 
-- `VITE_WS_URL` (optional): WebSocket endpoint for live telemetry streaming. Defaults to `ws://localhost:8000/ws/telemetry` when unset.
+- `VITE_WS_URL` (optional): WebSocket endpoint for live telemetry streaming. Defaults to `ws://127.0.0.1:8000/ws/stream` when unset.
 
 ---
 
@@ -72,6 +72,9 @@ npm run build
 
 ---
 
-## Verification 
+## Verification & Week 1 Status
 
 Run `npm run lint` and `npm run build` inside `frontend/` and confirm zero errors.
+- **Lint & Production Build:** Verified (`0` ESLint errors; clean `vite build` output).
+- **Mock Telemetry Mode:** Verified offline rendering, hover tooltips, click-to-zoom, mode/search filtering, and blocker alerts using `src/mocks/flameData.json`.
+- **Live WebSocket Integration:** Schema-aligned (`msg.data ?? msg.payload`) against `docs/schema.json` on `ws://localhost:8000/ws/telemetry`; falls back cleanly to `disconnected` / Mock mode when port `8000` is inactive.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import flameData from "../mocks/flameData.json";
 
-const DEFAULT_WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8000/ws/telemetry";
+const DEFAULT_WS_URL = import.meta.env.VITE_WS_URL || "ws://127.0.0.1:8000/ws/stream";
 const MOCK_PID = flameData.metadata?.pid ?? null;
 const MOCK_AGGREGATES = flameData.stack_aggregates ?? [];
 const MOCK_ALERTS = flameData.blocker_alerts ?? [];

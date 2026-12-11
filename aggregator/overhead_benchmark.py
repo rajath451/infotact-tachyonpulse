@@ -18,13 +18,13 @@ from sampler.async_profiler import VALID_MODES
 
 async def _simulated_endpoint() -> int:
     """Simulated async request handler performing brief I/O wait + light compute."""
-    await asyncio.sleep(0.05)
+    await asyncio.sleep(0.08)
     return sum(idx * idx for idx in range(1500))
 
 
 async def default_async_workload() -> list[int]:
-    """Concurrent batch of 25 async endpoints simulating live FastAPI traffic."""
-    return await asyncio.gather(*(_simulated_endpoint() for _ in range(25)))
+    """Concurrent batch of 12 async endpoints simulating live FastAPI traffic."""
+    return await asyncio.gather(*(_simulated_endpoint() for _ in range(12)))
 
 
 class OverheadBenchmark:
@@ -70,8 +70,8 @@ class OverheadBenchmark:
         workload_fn: Callable[[], Any] = default_async_workload,
         iterations: int = 10,
         warmup_iterations: int = 2,
-        sample_every: int = 2,
-        rounds: int = 3,
+        sample_every: int = 3,
+        rounds: int = 5,
         track_resources: bool = False,
     ) -> dict[str, Any]:
         """Compare unprofiled baseline vs live ProfilerSession + CoroBlockerHook overhead."""

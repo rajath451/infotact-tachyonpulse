@@ -135,10 +135,10 @@ class TestEndToEndIntegration(unittest.IsolatedAsyncioTestCase):
     async def test_overhead_benchmark_meets_nfr01_budget(self) -> None:
         benchmark = OverheadBenchmark(max_overhead_pct=2.0, mode="wall")
         result = await benchmark.run_async_benchmark(
-            iterations=16,
+            iterations=10,
             warmup_iterations=2,
-            sample_every=4,
-            rounds=3,
+            sample_every=3,
+            rounds=5,
             track_resources=False,
         )
 

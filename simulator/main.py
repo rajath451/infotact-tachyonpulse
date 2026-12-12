@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from simulator.routes.blockers import router as blockers_router
 from simulator.routes.stress import router as stress_router
+from simulator.telemetry_bridge import live_bridge, router as telemetry_router
 from simulator.ws_mock_server import router as ws_router, ws_manager
 
 logger = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await live_bridge.shutdown()
         await ws_manager.shutdown()
         await worker_manager.stop()
 
@@ -111,6 +113,7 @@ app = FastAPI(
 )
 app.include_router(stress_router)
 app.include_router(blockers_router)
+app.include_router(telemetry_router)
 app.include_router(ws_router)
 
 

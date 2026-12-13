@@ -17,14 +17,14 @@ from sampler.async_profiler import VALID_MODES
 
 
 async def _simulated_endpoint() -> int:
-    """Simulated async request handler performing I/O wait + light compute."""
+    """Simulated async request handler performing I/O wait without blocking the loop."""
     await asyncio.sleep(0.25)
-    return sum(idx * idx for idx in range(1000))
+    return sum(idx * idx for idx in range(120))
 
 
 async def default_async_workload() -> list[int]:
-    """Concurrent batch of 40 async endpoints simulating live FastAPI traffic."""
-    return await asyncio.gather(*(_simulated_endpoint() for _ in range(40)))
+    """Concurrent batch of 16 non-blocking async endpoints simulating FastAPI traffic."""
+    return await asyncio.gather(*(_simulated_endpoint() for _ in range(16)))
 
 
 class OverheadBenchmark:

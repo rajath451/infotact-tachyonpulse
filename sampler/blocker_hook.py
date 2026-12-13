@@ -126,11 +126,12 @@ class CoroBlockerHook:
             return self._cooldown.summary()
 
     def _stack(self) -> list[list[Any]]:
-        stack = getattr(self._local, "coro_stack", None)
-        if stack is None:
-            stack = []
+        try:
+            return self._local.coro_stack
+        except AttributeError:
+            stack: list[list[Any]] = []
             self._local.coro_stack = stack
-        return stack
+            return stack
 
     def _on_enter(self, code: CodeType, _offset: int) -> Any:
         if not (code.co_flags & _COROUTINE_FLAGS):
@@ -158,11 +159,12 @@ class CoroBlockerHook:
 
         self_ms = self_ns / 1_000_000.0
         rounded_ms = round(self_ms, 3)
+        # CPython list.append is atomic; reserve lock acquisition for >threshold stalls.
+        self.slice_durations_ms.append(rounded_ms)
 
-        with self._lock:
-            self.slice_durations_ms.append(rounded_ms)
-            if self_ms > self.threshold_ms:
-                coro_label = _format_code(code)
+        if self_ms > self.threshold_ms:
+            coro_label = _format_code(code)
+            with self._lock:
                 if self._cooldown.record_and_should_emit(coro_label, rounded_ms, now_ns=now_ns):
                     severity = "critical" if rounded_ms >= self.critical_ms else "warning"
                     self.alerts.append(

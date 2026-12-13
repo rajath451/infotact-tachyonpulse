@@ -27,6 +27,59 @@ def _format_code(code: CodeType) -> str:
     return f"{os.path.basename(code.co_filename)}:{code.co_name}:{code.co_firstlineno}"
 
 
+class BlockerCooldownTracker:
+    """Tracks per-coroutine blocker occurrences and throttles repeated alert emissions."""
+
+    def __init__(self, cooldown_ms: float = 0.0) -> None:
+        if cooldown_ms < 0:
+            raise ValueError("cooldown_ms must be >= 0")
+        self.cooldown_ns = int(float(cooldown_ms) * 1_000_000)
+        self.suppressed_count = 0
+        self._stats: dict[str, dict[str, Any]] = {}
+        self._last_emit_ns: dict[str, int] = {}
+
+    def record_and_should_emit(
+        self,
+        coroutine: str,
+        duration_ms: float,
+        now_ns: int | None = None,
+    ) -> bool:
+        """Record a threshold breach and return True if an alert should be emitted now."""
+        ts_ns = time.perf_counter_ns() if now_ns is None else now_ns
+        entry = self._stats.get(coroutine)
+        if entry is None:
+            entry = {
+                "coroutine": coroutine,
+                "total_blocks": 0,
+                "emitted_alerts": 0,
+                "suppressed_alerts": 0,
+                "max_duration_ms": 0.0,
+            }
+            self._stats[coroutine] = entry
+
+        entry["total_blocks"] += 1
+        rounded = round(float(duration_ms), 3)
+        if rounded > entry["max_duration_ms"]:
+            entry["max_duration_ms"] = rounded
+
+        if self.cooldown_ns > 0:
+            last_ns = self._last_emit_ns.get(coroutine)
+            if last_ns is not None and (ts_ns - last_ns) < self.cooldown_ns:
+                entry["suppressed_alerts"] += 1
+                self.suppressed_count += 1
+                return False
+
+        entry["emitted_alerts"] += 1
+        self._last_emit_ns[coroutine] = ts_ns
+        return True
+
+    def summary(self) -> list[dict[str, Any]]:
+        """Return per-coroutine offender stats sorted by total_blocks descending."""
+        rows = [dict(item) for item in self._stats.values()]
+        rows.sort(key=lambda item: (-item["total_blocks"], -item["max_duration_ms"], item["coroutine"]))
+        return rows
+
+
 class CoroBlockerHook:
     """Tracks per-coroutine execution slices via sys.monitoring to catch >threshold_ms stalls."""
 
@@ -35,6 +88,7 @@ class CoroBlockerHook:
         pid: int | None = None,
         threshold_ms: float = 20.0,
         critical_ms: float = 50.0,
+        cooldown_ms: float = 0.0,
     ) -> None:
         resolved_pid = os.getpid() if pid is None else pid
         if resolved_pid < 1:
@@ -43,18 +97,33 @@ class CoroBlockerHook:
             raise ValueError("threshold_ms must be > 0")
         if critical_ms < threshold_ms:
             raise ValueError("critical_ms must be >= threshold_ms")
+        if cooldown_ms < 0:
+            raise ValueError("cooldown_ms must be >= 0")
 
         self.pid = resolved_pid
         self.threshold_ms = float(threshold_ms)
         self.critical_ms = float(critical_ms)
+        self.cooldown_ms = float(cooldown_ms)
 
         self.alerts: list[dict[str, Any]] = []
         self.slice_durations_ms: list[float] = []
+        self._cooldown = BlockerCooldownTracker(cooldown_ms=self.cooldown_ms)
 
         self._tool_id: int | None = None
         self._active = False
         self._lock = threading.Lock()
         self._local = threading.local()
+
+    @property
+    def suppressed_count(self) -> int:
+        """Number of duplicate threshold breaches suppressed while within cooldown_ms."""
+        with self._lock:
+            return self._cooldown.suppressed_count
+
+    def get_offender_summary(self) -> list[dict[str, Any]]:
+        """Return per-coroutine block counts and peak stall duration."""
+        with self._lock:
+            return self._cooldown.summary()
 
     def _stack(self) -> list[list[Any]]:
         stack = getattr(self._local, "coro_stack", None)
@@ -94,22 +163,23 @@ class CoroBlockerHook:
             self.slice_durations_ms.append(rounded_ms)
             if self_ms > self.threshold_ms:
                 coro_label = _format_code(code)
-                severity = "critical" if rounded_ms >= self.critical_ms else "warning"
-                self.alerts.append(
-                    {
-                        "type": "blocker_alert",
-                        "timestamp": utc_now_iso(),
-                        "pid": self.pid,
-                        "duration_ms": rounded_ms,
-                        "threshold_ms": self.threshold_ms,
-                        "coroutine": coro_label,
-                        "message": (
-                            f"Event loop blocked for {rounded_ms:.2f}ms "
-                            f"(threshold {self.threshold_ms:.2f}ms) in {coro_label}"
-                        ),
-                        "severity": severity,
-                    }
-                )
+                if self._cooldown.record_and_should_emit(coro_label, rounded_ms, now_ns=now_ns):
+                    severity = "critical" if rounded_ms >= self.critical_ms else "warning"
+                    self.alerts.append(
+                        {
+                            "type": "blocker_alert",
+                            "timestamp": utc_now_iso(),
+                            "pid": self.pid,
+                            "duration_ms": rounded_ms,
+                            "threshold_ms": self.threshold_ms,
+                            "coroutine": coro_label,
+                            "message": (
+                                f"Event loop blocked for {rounded_ms:.2f}ms "
+                                f"(threshold {self.threshold_ms:.2f}ms) in {coro_label}"
+                            ),
+                            "severity": severity,
+                        }
+                    )
         return None
 
     def to_websocket_message(self, alert: dict[str, Any]) -> dict[str, Any]:

@@ -1,16 +1,42 @@
+import { useMemo, useRef, useState } from "react";
 import Header from "./components/Header";
-import { useRef, useState } from "react";
 import AlertPanel from "./components/AlertPanel";
 import FlameControls from "./components/FlameControls";
 import FlameGraph from "./components/FlameGraph";
+import ViewTabs from "./components/ViewTabs";
 import { useTelemetry } from "./hooks/useTelemetry";
+
+function inferStackView(entry) {
+  if (entry?.view_type === "async" || entry?.view_type === "thread") {
+    return entry.view_type;
+  }
+  const stackStr = String(entry?.stack ?? "");
+  if (/\bThread-|MainThread|threading\.Thread|ThreadPoolExecutor\b/i.test(stackStr)) {
+    return "thread";
+  }
+  return "async";
+}
 
 export default function App() {
   const [mode, setMode] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [stackView, setStackView] = useState("async");
   const flameGraphRef = useRef(null);
 
   const { pid, aggregates, alerts, status, useMock, setUseMock } = useTelemetry();
+
+  const { asyncCount, threadCount } = useMemo(() => {
+    let asyncTotal = 0;
+    let threadTotal = 0;
+    for (const item of aggregates ?? []) {
+      if (inferStackView(item) === "thread") {
+        threadTotal += 1;
+      } else {
+        asyncTotal += 1;
+      }
+    }
+    return { asyncCount: asyncTotal, threadCount: threadTotal };
+  }, [aggregates]);
 
   const handleResetZoom = () => {
     flameGraphRef.current?.resetZoom();
@@ -40,10 +66,18 @@ export default function App() {
 
       <AlertPanel alerts={alerts} />
 
+      <ViewTabs
+        activeView={stackView}
+        onChangeView={setStackView}
+        asyncCount={asyncCount}
+        threadCount={threadCount}
+      />
+
       <FlameGraph
         ref={flameGraphRef}
         aggregates={aggregates}
         mode={mode}
+        stackView={stackView}
         searchQuery={searchQuery}
         pid={pid}
       />

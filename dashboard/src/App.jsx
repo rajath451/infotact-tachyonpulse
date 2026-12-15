@@ -4,6 +4,7 @@ import AlertPanel from "./components/AlertPanel";
 import FlameControls from "./components/FlameControls";
 import FlameGraph from "./components/FlameGraph";
 import ViewTabs from "./components/ViewTabs";
+import AsyncFlame from "./components/AsyncFlame";
 import { useTelemetry } from "./hooks/useTelemetry";
 
 function inferStackView(entry) {
@@ -71,6 +72,15 @@ export default function App() {
         onChangeView={setStackView}
         asyncCount={asyncCount}
         threadCount={threadCount}
+      />
+
+      <AsyncFlame
+        ref={flameGraphRef}
+        aggregates={aggregates}
+        mode={mode}
+        stackView={stackView}
+        searchQuery={searchQuery}
+        pid={pid}
       />
 
       <FlameGraph

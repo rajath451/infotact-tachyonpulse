@@ -4,10 +4,36 @@ import flamegraph from "d3-flame-graph";
 import flameData from "../mocks/flameData.json";
 import { buildFlameTree } from "../utils/flameTree";
 
+const VIEW_PALETTES = {
+  async: ["#2563eb", "#0284c7", "#0d9488", "#4f46e5", "#0891b2"],
+  thread: ["#d97706", "#ea580c", "#dc2626", "#ca8a04", "#e11d48"],
+};
+
+function inferStackView(entry) {
+  if (entry?.view_type === "async" || entry?.view_type === "thread") {
+    return entry.view_type;
+  }
+  const stackStr = String(entry?.stack ?? "");
+  if (/\bThread-|MainThread|threading\.Thread|ThreadPoolExecutor\b/i.test(stackStr)) {
+    return "thread";
+  }
+  return "async";
+}
+
+function getNodePaletteColor(node, palette) {
+  const name = String(node?.data?.name ?? "");
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return palette[hash % palette.length];
+}
+
 const FlameGraph = forwardRef(function FlameGraph(
   {
     aggregates = flameData.stack_aggregates ?? [],
     mode = "all",
+    stackView = "async",
     searchQuery = "",
     pid = flameData.metadata?.pid ?? "mock",
   },
@@ -57,15 +83,16 @@ const FlameGraph = forwardRef(function FlameGraph(
     const query = searchQuery.trim().toLowerCase();
 
     return aggregates.filter((entry) => {
+      const matchesView = !stackView || stackView === "all" || inferStackView(entry) === stackView;
       const matchesMode = !mode || mode === "all" || entry.mode === mode;
       const matchesSearch = !query || (entry.stack && entry.stack.toLowerCase().includes(query));
-      return matchesMode && matchesSearch;
+      return matchesView && matchesMode && matchesSearch;
     });
-  }, [aggregates, mode, searchQuery]);
+  }, [aggregates, stackView, mode, searchQuery]);
 
   const tree = useMemo(
-    () => buildFlameTree(filteredAggregates, `pid:${pid ?? "mock"}`),
-    [filteredAggregates, pid]
+    () => buildFlameTree(filteredAggregates, `pid:${pid ?? "mock"}:${stackView}`),
+    [filteredAggregates, pid, stackView]
   );
 
   useEffect(() => {
@@ -73,6 +100,8 @@ const FlameGraph = forwardRef(function FlameGraph(
     if (!el || tree.value === 0) return;
 
     d3.select(el).selectAll("*").remove();
+
+    const activePalette = VIEW_PALETTES[stackView] ?? VIEW_PALETTES.async;
 
     const getSharePercent = (value) => {
       if (!tree.value || tree.value <= 0) return "0.0";
@@ -91,6 +120,10 @@ const FlameGraph = forwardRef(function FlameGraph(
           percent: getSharePercent(node.data.value),
         });
       });
+
+    if (typeof chart.color === "function") {
+      chart.color((node) => getNodePaletteColor(node, activePalette));
+    }
 
     if (typeof chart.onHover === "function") {
       chart.onHover((node) => {
@@ -112,7 +145,9 @@ const FlameGraph = forwardRef(function FlameGraph(
     return () => {
       d3.select(el).selectAll("*").remove();
     };
-  }, [tree, containerWidth]);
+  }, [tree, containerWidth, stackView]);
+
+  const viewLabel = stackView === "thread" ? "OS Thread" : "Async Await-Chain";
 
   return (
     <section
@@ -130,10 +165,12 @@ const FlameGraph = forwardRef(function FlameGraph(
           alignItems: "center",
           gap: 12,
           marginBottom: 10,
+          flexWrap: "wrap",
         }}
       >
         <h2 style={{ margin: 0, fontSize: 16 }}>
-          FlameGraph ({mode}){searchQuery.trim() ? ` · "${searchQuery.trim()}"` : ""}
+          FlameGraph · {viewLabel} ({mode})
+          {searchQuery.trim() ? ` · "${searchQuery.trim()}"` : ""}
         </h2>
         <span style={{ fontSize: 13, color: "#475569" }}>Total Samples: {tree.value}</span>
       </div>
@@ -163,7 +200,7 @@ const FlameGraph = forwardRef(function FlameGraph(
 
       {tree.value === 0 ? (
         <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
-          No stack aggregate samples match the current mode or search filter.
+          No {viewLabel.toLowerCase()} stack aggregate samples match the current mode or search filter.
         </p>
       ) : (
         <div

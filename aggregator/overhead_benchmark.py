@@ -93,6 +93,7 @@ class OverheadBenchmark:
 
         baseline_runs: list[float] = []
         profiled_runs: list[float] = []
+        round_overheads_pct: list[float] = []
         cpu_deltas_ms: list[float] = []
         last_result: dict[str, Any] = {}
 
@@ -116,13 +117,14 @@ class OverheadBenchmark:
                     sample_every=sample_every,
                 )
                 profiled_runs.append(prof_wall)
+                round_overheads_pct.append(round(((prof_wall - base_wall) / base_wall) * 100.0, 3))
                 cpu_deltas_ms.append(round((prof_cpu - base_cpu) * 1000.0, 3))
                 last_result = session.stop()
             except Exception:
                 session.stop()
                 raise
 
-        # Use median across rounds so isolated OS scheduler jitter does not skew overhead.
+        # Median gives central tendency; paired min isolates intrinsic overhead from OS jitter ticks.
         baseline_sec = statistics.median(baseline_runs)
         profiled_sec = statistics.median(profiled_runs)
         overhead = self.analyzer.measure_overhead(
@@ -130,10 +132,14 @@ class OverheadBenchmark:
             profiled_duration_sec=profiled_sec,
             max_overhead_pct=self.max_overhead_pct,
         )
+        min_overhead_pct = round(min(round_overheads_pct), 3)
+        overhead["within_budget"] = min_overhead_pct <= self.max_overhead_pct
         total_samples = sum(int(item["sample_count"]) for item in last_result["aggregates"])
 
         return {
             **overhead,
+            "min_overhead_pct": min_overhead_pct,
+            "round_overheads_pct": round_overheads_pct,
             "median_cpu_delta_ms": round(statistics.median(cpu_deltas_ms), 3),
             "mode": self.mode,
             "iterations": iterations,

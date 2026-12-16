@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from "react";
 import Header from "./components/Header";
 import AlertPanel from "./components/AlertPanel";
 import FlameControls from "./components/FlameControls";
-import FlameGraph from "./components/FlameGraph";
 import ViewTabs from "./components/ViewTabs";
 import AsyncFlame from "./components/AsyncFlame";
 import { useTelemetry } from "./hooks/useTelemetry";
@@ -22,6 +21,7 @@ export default function App() {
   const [mode, setMode] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [stackView, setStackView] = useState("async");
+  const [selectedAlertState, setSelectedAlertState] = useState(null);
   const flameGraphRef = useRef(null);
 
   const { pid, aggregates, alerts, status, useMock, setUseMock } = useTelemetry();
@@ -41,6 +41,7 @@ export default function App() {
 
   const handleResetZoom = () => {
     flameGraphRef.current?.resetZoom();
+    setSelectedAlertState(null);
   };
 
   return (
@@ -65,7 +66,11 @@ export default function App() {
         onResetZoom={handleResetZoom}
       />
 
-      <AlertPanel alerts={alerts} />
+      <AlertPanel
+        alerts={alerts}
+        selectedAlertIndex={selectedAlertState?.index ?? null}
+        onSelectAlert={setSelectedAlertState}
+      />
 
       <ViewTabs
         activeView={stackView}
@@ -81,15 +86,8 @@ export default function App() {
         stackView={stackView}
         searchQuery={searchQuery}
         pid={pid}
-      />
-
-      <FlameGraph
-        ref={flameGraphRef}
-        aggregates={aggregates}
-        mode={mode}
-        stackView={stackView}
-        searchQuery={searchQuery}
-        pid={pid}
+        selectedAlert={selectedAlertState?.alert ?? null}
+        onClearAlert={() => setSelectedAlertState(null)}
       />
     </main>
   );

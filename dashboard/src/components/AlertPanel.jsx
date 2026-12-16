@@ -33,7 +33,11 @@ function getCulprit(alert, frames) {
   return "unknown_culprit";
 }
 
-export default function AlertPanel({ alerts = [] }) {
+export default function AlertPanel({
+  alerts = [],
+  selectedAlertIndex = null,
+  onSelectAlert,
+}) {
   const [expandedIndex, setExpandedIndex] = useState(null);
 
   return (
@@ -74,12 +78,14 @@ export default function AlertPanel({ alerts = [] }) {
             const thresholdMs = Number(alert.threshold_ms ?? 0);
             const overrunMs = Math.max(0, durationMs - thresholdMs);
             const isExpanded = expandedIndex === idx;
+            const isSelected = selectedAlertIndex === idx;
 
             return (
               <li
                 key={`${alert.timestamp ?? "alert"}-${alert.coroutine ?? "coro"}-${idx}`}
+                onClick={() => onSelectAlert?.(isSelected ? null : { alert, index: idx })}
                 style={{
-                  border: palette.border,
+                  border: isSelected ? "2px solid #0f172a" : palette.border,
                   background: palette.background,
                   borderRadius: 6,
                   padding: "10px 12px",
@@ -87,6 +93,8 @@ export default function AlertPanel({ alerts = [] }) {
                   justifyContent: "space-between",
                   alignItems: "flex-start",
                   gap: 12,
+                  cursor: onSelectAlert ? "pointer" : "default",
+                  boxShadow: isSelected ? "0 0 0 2px rgba(15, 23, 42, 0.15)" : "none",
                 }}
               >
                 <div style={{ flex: 1 }}>
@@ -116,6 +124,20 @@ export default function AlertPanel({ alerts = [] }) {
                     <span style={{ fontSize: 12, color: "#475569" }}>
                       Culprit: <code>{culprit}</code>
                     </span>
+                    {isSelected && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: "#0f172a",
+                          background: "#e2e8f0",
+                          padding: "1px 6px",
+                          borderRadius: 4,
+                        }}
+                      >
+                        Highlighted in flamegraph
+                      </span>
+                    )}
                   </div>
 
                   <p style={{ margin: 0, fontSize: 13, color: "#1e293b" }}>
@@ -126,7 +148,10 @@ export default function AlertPanel({ alerts = [] }) {
                     <div style={{ marginTop: 6 }}>
                       <button
                         type="button"
-                        onClick={() => setExpandedIndex(isExpanded ? null : idx)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedIndex(isExpanded ? null : idx);
+                        }}
                         style={{
                           fontSize: 11,
                           padding: "2px 7px",

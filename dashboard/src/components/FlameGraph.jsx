@@ -3,6 +3,7 @@ import * as d3 from "d3";
 import flamegraph from "d3-flame-graph";
 import flameData from "../mocks/flameData.json";
 import { buildFlameTree } from "../utils/flameTree";
+import { getPrimaryTargetFrame, highlightFlamegraphFrame } from "../utils/frameMatcher";
 
 const VIEW_PALETTES = {
   async: ["#2563eb", "#0284c7", "#0d9488", "#4f46e5", "#0891b2"],
@@ -36,6 +37,8 @@ const FlameGraph = forwardRef(function FlameGraph(
     stackView = "async",
     searchQuery = "",
     pid = flameData.metadata?.pid ?? "mock",
+    selectedAlert = null,
+    onClearAlert,
   },
   ref
 ) {
@@ -44,6 +47,7 @@ const FlameGraph = forwardRef(function FlameGraph(
   const [selectedFrame, setSelectedFrame] = useState(null);
   const [hoveredFrame, setHoveredFrame] = useState(null);
   const [containerWidth, setContainerWidth] = useState(800);
+  const [matchedNodeCount, setMatchedNodeCount] = useState(0);
 
   useImperativeHandle(ref, () => ({
     resetZoom: () => {
@@ -51,6 +55,10 @@ const FlameGraph = forwardRef(function FlameGraph(
         chartRef.current.resetZoom();
       }
       setSelectedFrame(null);
+      if (containerRef.current) {
+        highlightFlamegraphFrame(containerRef.current, null);
+      }
+      setMatchedNodeCount(0);
     },
   }));
 
@@ -142,12 +150,16 @@ const FlameGraph = forwardRef(function FlameGraph(
     chartRef.current = chart;
     d3.select(el).datum(tree).call(chart);
 
+    const count = highlightFlamegraphFrame(el, selectedAlert);
+    setMatchedNodeCount(count);
+
     return () => {
       d3.select(el).selectAll("*").remove();
     };
-  }, [tree, containerWidth, stackView]);
+  }, [tree, containerWidth, stackView, selectedAlert]);
 
   const viewLabel = stackView === "thread" ? "OS Thread" : "Async Await-Chain";
+  const targetFrameName = selectedAlert ? getPrimaryTargetFrame(selectedAlert) : null;
 
   return (
     <section
@@ -174,6 +186,51 @@ const FlameGraph = forwardRef(function FlameGraph(
         </h2>
         <span style={{ fontSize: 13, color: "#475569" }}>Total Samples: {tree.value}</span>
       </div>
+
+      {selectedAlert && (
+        <div
+          style={{
+            marginBottom: 10,
+            padding: "8px 12px",
+            borderRadius: 6,
+            background: "#fef2f2",
+            border: "1px solid #fca5a5",
+            fontSize: 12,
+            color: "#7f1d1d",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 10,
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <strong>Alert Highlight:</strong>{" "}
+            <code>{targetFrameName || "unknown_frame"}</code>{" "}
+            <span>
+              ({matchedNodeCount > 0 ? `${matchedNodeCount} matching frame(s) highlighted` : "no matching frame in current view"})
+            </span>
+          </div>
+          {typeof onClearAlert === "function" && (
+            <button
+              type="button"
+              onClick={onClearAlert}
+              style={{
+                padding: "3px 8px",
+                borderRadius: 4,
+                border: "1px solid #dc2626",
+                background: "#ffffff",
+                color: "#991b1b",
+                fontSize: 11,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Clear Highlight
+            </button>
+          )}
+        </div>
+      )}
 
       {hoveredFrame && (
         <div

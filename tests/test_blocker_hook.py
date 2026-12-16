@@ -24,7 +24,7 @@ def _load_schema() -> dict:
 
 
 class TestCoroBlockerHook(unittest.IsolatedAsyncioTestCase):
-    """Validates Python 3.15 sys.monitoring coroutine blocker detection."""
+    """Validates sys.monitoring (PEP 669, Python 3.12+) coroutine blocker detection."""
 
     @classmethod
     def setUpClass(cls) -> None:

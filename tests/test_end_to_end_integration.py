@@ -135,10 +135,10 @@ class TestEndToEndIntegration(unittest.IsolatedAsyncioTestCase):
     async def test_overhead_benchmark_meets_nfr01_budget(self) -> None:
         benchmark = OverheadBenchmark(max_overhead_pct=2.0, mode="wall")
         result = await benchmark.run_async_benchmark(
-            iterations=4,
-            warmup_iterations=1,
+            iterations=6,
+            warmup_iterations=2,
             sample_every=2,
-            rounds=5,
+            rounds=7,
             track_resources=False,
         )
 
@@ -146,9 +146,9 @@ class TestEndToEndIntegration(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(result["profiled_duration_sec"], 0.0)
         self.assertGreater(result["samples_captured"], 0)
         self.assertLessEqual(
-            result["min_overhead_pct"],
+            result["overhead_pct"],
             2.0,
-            msg=f"Profiler overhead exceeded 2% NFR-01 budget across all rounds: {result}",
+            msg=f"Profiler median overhead exceeded 2% NFR-01 budget: {result}",
         )
         self.assertTrue(result["within_budget"])
 

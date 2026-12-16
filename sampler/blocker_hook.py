@@ -188,6 +188,11 @@ class CoroBlockerHook:
                     )
         return None
 
+    def _on_unwind(self, code: CodeType, offset: int, exc: Any = None) -> Any:
+        """Handle PY_UNWIND safely; CPython 3.12+ forbids returning DISABLE from exception unwinds."""
+        result = self._on_exit(code, offset, exc)
+        return None if result is sys.monitoring.DISABLE else result
+
     def to_websocket_message(self, alert: dict[str, Any]) -> dict[str, Any]:
         """Wrap a blocker_alert dict into a schema-compliant websocketMessage envelope."""
         return {
@@ -211,7 +216,7 @@ class CoroBlockerHook:
         sys.monitoring.register_callback(tool_id, ev.PY_RESUME, self._on_enter)
         sys.monitoring.register_callback(tool_id, ev.PY_YIELD, self._on_exit)
         sys.monitoring.register_callback(tool_id, ev.PY_RETURN, self._on_exit)
-        sys.monitoring.register_callback(tool_id, ev.PY_UNWIND, self._on_exit)
+        sys.monitoring.register_callback(tool_id, ev.PY_UNWIND, self._on_unwind)
         sys.monitoring.set_events(tool_id, events)
 
         self._tool_id = tool_id

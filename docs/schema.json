@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tachyonpulse.dev/schemas/telemetry.schema.json",
+  "title": "TachyonPulse Shared Telemetry Schema",
+  "description": "Shared data contract for stack sampling, aggregation, event-loop blocker alerts and WebSocket streaming.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/foldedStack"
+    },
+    {
+      "$ref": "#/$defs/stackAggregate"
+    },
+    {
+      "$ref": "#/$defs/blockerAlert"
+    },
+    {
+      "$ref": "#/$defs/websocketMessage"
+    }
+  ],
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp in ISO 8601 format."
+    },
+    "profilingMode": {
+      "type": "string",
+      "enum": [
+        "wall",
+        "cpu",
+        "gil",
+        "exception"
+      ]
+    },
+    "foldedStack": {
+      "type": "object",
+      "description": "Raw stack sample captured by the Python sampler.",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "timestamp",
+        "pid",
+        "mode",
+        "frames",
+        "sample_count"
+      ],
+      "properties": {
+        "type": {
+          "const": "folded_stack"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mode": {
+          "$ref": "#/$defs/profilingMode"
+        },
+        "frames": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Stack frames ordered from outermost to innermost."
+        },
+        "sample_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "thread_id": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "stackAggregate": {
+      "type": "object",
+      "description": "Aggregated folded stack record produced by the Rust aggregator.",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "timestamp",
+        "pid",
+        "mode",
+        "stack",
+        "sample_count",
+        "percentage"
+      ],
+      "properties": {
+        "type": {
+          "const": "stack_aggregate"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mode": {
+          "$ref": "#/$defs/profilingMode"
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Folded stack path with frames separated by semicolons."
+        },
+        "sample_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "percentage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "blockerAlert": {
+      "type": "object",
+      "description": "Event-loop blocking alert detected inside an async coroutine.",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "timestamp",
+        "pid",
+        "duration_ms",
+        "threshold_ms",
+        "coroutine",
+        "message",
+        "severity"
+      ],
+      "properties": {
+        "type": {
+          "const": "blocker_alert"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "duration_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Measured blocking duration in milliseconds."
+        },
+        "threshold_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Configured detection threshold in milliseconds."
+        },
+        "coroutine": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "warning",
+            "critical"
+          ]
+        }
+      }
+    },
+    "websocketMessage": {
+      "type": "object",
+      "description": "Message transmitted from the simulator or telemetry service to the dashboard.",
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "timestamp",
+        "data"
+      ],
+      "properties": {
+        "event": {
+          "type": "string",
+          "enum": [
+            "stack_update",
+            "blocker_alert",
+            "status"
+          ]
+        },
+        "timestamp": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "data": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/stackAggregate"
+            },
+            {
+              "$ref": "#/$defs/blockerAlert"
+            },
+            {
+              "$ref": "#/$defs/statusPayload"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "stack_update"
+              }
+            },
+            "required": [
+              "event"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/stackAggregate"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "blocker_alert"
+              }
+            },
+            "required": [
+              "event"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/blockerAlert"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "status"
+              }
+            },
+            "required": [
+              "event"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/statusPayload"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "statusPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "message"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "connected",
+            "disconnected",
+            "running",
+            "stopped",
+            "error"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

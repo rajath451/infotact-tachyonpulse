@@ -161,6 +161,30 @@ class TestBlockerAlertsAccuracy(unittest.IsolatedAsyncioTestCase):
         finally:
             sys.modules.pop(mod_name, None)
 
+    async def test_non_async_exception_unwind_never_disables_py_unwind_hook(self) -> None:
+        def sync_helper_raises() -> None:
+            raise RuntimeError("transient non-async error")
+
+        async def caller_with_caught_sync_error() -> None:
+            try:
+                sync_helper_raises()
+            except RuntimeError:
+                pass
+
+        async def blocking_52ms_coro() -> None:
+            time.sleep(0.052)
+
+        with CoroBlockerHook(pid=1603, threshold_ms=20.0, critical_ms=50.0) as hook:
+            # Verify _on_unwind never returns DISABLE on non-coroutine code objects (Python 3.12+ safety).
+            self.assertIsNone(hook._on_unwind(sync_helper_raises.__code__, 0, RuntimeError("err")))
+            await caller_with_caught_sync_error()
+            await blocking_52ms_coro()
+
+        critical_alerts = [a for a in hook.alerts if "blocking_52ms_coro" in a["coroutine"]]
+        self.assertEqual(len(critical_alerts), 1)
+        self.assertEqual(critical_alerts[0]["severity"], "critical")
+        self.assertGreaterEqual(critical_alerts[0]["duration_ms"], 50.0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

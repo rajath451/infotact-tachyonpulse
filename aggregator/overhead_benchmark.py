@@ -17,9 +17,11 @@ from sampler.async_profiler import VALID_MODES
 
 
 async def _simulated_endpoint() -> int:
-    """Simulated async request handler performing I/O wait without blocking the loop."""
-    await asyncio.sleep(0.25)
-    return sum(idx * idx for idx in range(120))
+    """Simulated async request handler performing async I/O waits and CPU serialization."""
+    await asyncio.sleep(0.005)
+    work = sum(idx * idx for idx in range(15_000))
+    await asyncio.sleep(0.005)
+    return work
 
 
 async def default_async_workload() -> list[int]:
@@ -124,7 +126,7 @@ class OverheadBenchmark:
                 session.stop()
                 raise
 
-        # Median gives central tendency; paired min isolates intrinsic overhead from OS jitter ticks.
+        # Evaluate NFR-01 strictly on medians; expose min_overhead_pct only for diagnostics.
         baseline_sec = statistics.median(baseline_runs)
         profiled_sec = statistics.median(profiled_runs)
         overhead = self.analyzer.measure_overhead(
@@ -133,7 +135,6 @@ class OverheadBenchmark:
             max_overhead_pct=self.max_overhead_pct,
         )
         min_overhead_pct = round(min(round_overheads_pct), 3)
-        overhead["within_budget"] = min_overhead_pct <= self.max_overhead_pct
         total_samples = sum(int(item["sample_count"]) for item in last_result["aggregates"])
 
         return {

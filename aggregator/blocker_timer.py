@@ -22,7 +22,7 @@ class CoroTimingEvent:
 
 
 class BlockerTimer:
-    """High-resolution monotonic timing hook using Python 3.15 sys.monitoring."""
+    """High-resolution monotonic timing hook using sys.monitoring (PEP 669, Python 3.12+)."""
 
     def __init__(
         self,

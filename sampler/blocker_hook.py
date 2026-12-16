@@ -1,4 +1,4 @@
-"""Python 3.15 sys.monitoring coroutine hook for event-loop blocker detection."""
+"""Coroutine blocker hook via sys.monitoring (PEP 669, Python 3.12+) on Python 3.15."""
 
 from __future__ import annotations
 
@@ -89,6 +89,7 @@ class CoroBlockerHook:
         threshold_ms: float = 20.0,
         critical_ms: float = 50.0,
         cooldown_ms: float = 0.0,
+        record_slices: bool = True,
     ) -> None:
         resolved_pid = os.getpid() if pid is None else pid
         if resolved_pid < 1:
@@ -104,6 +105,8 @@ class CoroBlockerHook:
         self.threshold_ms = float(threshold_ms)
         self.critical_ms = float(critical_ms)
         self.cooldown_ms = float(cooldown_ms)
+        self.record_slices = bool(record_slices)
+        self._threshold_ns = int(self.threshold_ms * 1_000_000)
 
         self.alerts: list[dict[str, Any]] = []
         self.slice_durations_ms: list[float] = []
@@ -157,12 +160,13 @@ class CoroBlockerHook:
         if stack:
             stack[-1][2] += total_ns
 
-        self_ms = self_ns / 1_000_000.0
-        rounded_ms = round(self_ms, 3)
-        # CPython list.append is atomic; reserve lock acquisition for >threshold stalls.
-        self.slice_durations_ms.append(rounded_ms)
+        if self.record_slices:
+            rounded_ms = round(self_ns / 1_000_000.0, 3)
+            # CPython list.append is atomic; reserve lock acquisition for >threshold stalls.
+            self.slice_durations_ms.append(rounded_ms)
 
-        if self_ms > self.threshold_ms:
+        if self_ns > self._threshold_ns:
+            rounded_ms = round(self_ns / 1_000_000.0, 3)
             coro_label = _format_code(code)
             with self._lock:
                 if self._cooldown.record_and_should_emit(coro_label, rounded_ms, now_ns=now_ns):

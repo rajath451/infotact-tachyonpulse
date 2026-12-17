@@ -138,7 +138,7 @@ class TestEndToEndIntegration(unittest.IsolatedAsyncioTestCase):
             iterations=6,
             warmup_iterations=1,
             sample_every=2,
-            rounds=5,
+            rounds=7,
             track_resources=False,
         )
 

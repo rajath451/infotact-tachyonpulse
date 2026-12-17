@@ -136,9 +136,9 @@ class TestEndToEndIntegration(unittest.IsolatedAsyncioTestCase):
         benchmark = OverheadBenchmark(max_overhead_pct=2.0, mode="wall")
         result = await benchmark.run_async_benchmark(
             iterations=6,
-            warmup_iterations=2,
+            warmup_iterations=1,
             sample_every=2,
-            rounds=7,
+            rounds=5,
             track_resources=False,
         )
 

@@ -45,22 +45,23 @@ class TestBlockerAlertsAccuracy(unittest.IsolatedAsyncioTestCase):
             return 1
 
         async def fast_parent() -> int:
-            # Total awaited wall time exceeds 20ms, yet sync execution per slice stays <5ms.
-            results = await asyncio.gather(*(fast_leaf(0.008) for _ in range(4)))
-            await fast_leaf(0.006)
+            # Total awaited wall time (~120ms) exceeds threshold_ms=50ms, yet sync slices stay <5ms.
+            results = await asyncio.gather(*(fast_leaf(0.060) for _ in range(4)))
+            await fast_leaf(0.060)
             return sum(results)
 
-        with CoroBlockerHook(pid=1601, threshold_ms=20.0, critical_ms=50.0) as hook:
+        with CoroBlockerHook(pid=1601, threshold_ms=50.0, critical_ms=100.0) as hook:
             total = await fast_parent()
 
         self.assertEqual(total, 4)
         self.assertEqual(hook.alerts, [])
 
-        # Confirm BlockerFilter rejects exact boundary (20.0ms) and fast awaits (<20ms).
+        # Confirm BlockerFilter rejects below-threshold (19.9ms) and exact boundary (20.0ms).
         blk_filter = BlockerFilter(threshold_ms=20.0, critical_ms=50.0)
         filtered = blk_filter.filter_events(
             [
                 {"coroutine": "app.py:fast_leaf:10", "duration_ms": 0.4, "pid": 1601},
+                {"coroutine": "app.py:near_ok:12", "duration_ms": 19.9, "pid": 1601},
                 {"coroutine": "app.py:edge_ok:14", "duration_ms": 20.0, "pid": 1601},
             ]
         )
@@ -68,22 +69,23 @@ class TestBlockerAlertsAccuracy(unittest.IsolatedAsyncioTestCase):
 
     async def test_accurate_warning_and_critical_detection_above_20ms(self) -> None:
         emitted: list[dict] = []
-        with BlockerTimer(pid=1602, threshold_ms=20.0, critical_ms=50.0) as timer:
+        # Use wide separation (28ms vs 90ms @ critical=80ms) so OS sleep jitter never flips warning->critical.
+        with BlockerTimer(pid=1602, threshold_ms=20.0, critical_ms=80.0) as timer:
             async def healthy_fast() -> None:
                 await asyncio.sleep(0.005)
 
             async def warning_stall() -> None:
-                time.sleep(0.030)
+                time.sleep(0.028)
 
             async def critical_stall() -> None:
-                time.sleep(0.056)
+                time.sleep(0.090)
 
             await healthy_fast()
             await warning_stall()
             await critical_stall()
 
-        filtered = BlockerFilter(threshold_ms=20.0, critical_ms=50.0).filter_events(timer.get_events())
-        emitter = AlertEmitter(pid=1602, threshold_ms=20.0, critical_ms=50.0, sink_fn=emitted.extend)
+        filtered = BlockerFilter(threshold_ms=20.0, critical_ms=80.0).filter_events(timer.get_events())
+        emitter = AlertEmitter(pid=1602, threshold_ms=20.0, critical_ms=80.0, sink_fn=emitted.extend)
         ws_messages = emitter.emit_batch(filtered, as_websocket=True)
 
         by_coro = {msg["data"]["coroutine"]: msg["data"] for msg in ws_messages}
@@ -97,10 +99,21 @@ class TestBlockerAlertsAccuracy(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(warn_matches[0]["severity"], "warning")
         self.assertGreater(warn_matches[0]["duration_ms"], 20.0)
         self.assertEqual(crit_matches[0]["severity"], "critical")
-        self.assertGreaterEqual(crit_matches[0]["duration_ms"], 50.0)
+        self.assertGreaterEqual(crit_matches[0]["duration_ms"], 80.0)
 
         for msg in ws_messages:
             self.assert_valid_schema(msg)
+
+        # Deterministic check at default thresholds (20ms warning / 50ms critical).
+        default_filter = BlockerFilter(threshold_ms=20.0, critical_ms=50.0)
+        det = default_filter.filter_events(
+            [
+                {"coroutine": "app.py:ok:1", "duration_ms": 20.0, "pid": 1602},
+                {"coroutine": "app.py:warn:2", "duration_ms": 25.0, "pid": 1602},
+                {"coroutine": "app.py:crit:3", "duration_ms": 50.0, "pid": 1602},
+            ]
+        )
+        self.assertEqual([(d["coroutine"], d["severity"]) for d in det], [("app.py:warn:2", "warning"), ("app.py:crit:3", "critical")])
 
     def test_zero_edit_launcher_attaches_and_saves_sanitized_alerts(self) -> None:
         mod_name = "_temp_unmodified_asgi_target"
@@ -123,6 +136,8 @@ class TestBlockerAlertsAccuracy(unittest.IsolatedAsyncioTestCase):
             parsed = parser.parse_args(["--app", f"{mod_name}:app", "--port", "9090", "--no-hook"])
             self.assertTrue(parsed.no_hook)
             self.assertEqual(parsed.port, 9090)
+            pos_parsed = parser.parse_args([f"{mod_name}:app", "--port", "8080"])
+            self.assertEqual(pos_parsed.target, f"{mod_name}:app")
 
             with self.assertRaises(ValueError):
                 load_target_app("invalid_spec_without_colon")

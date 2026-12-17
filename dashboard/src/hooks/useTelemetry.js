@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import flameData from "../mocks/flameData.json";
 import week2Capture from "../mocks/week2_capture.json";
-import { validateAndNormalizeTelemetry } from "../utils/telemetrySchema";
+import {
+  normalizeAggregate,
+  normalizeAlert,
+  validateAndNormalizeTelemetry,
+} from "../utils/telemetrySchema";
 
 const DEFAULT_WS_URL = import.meta.env.VITE_WS_URL || "ws://127.0.0.1:8000/ws/stream";
 
@@ -74,16 +78,32 @@ export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
             ? body
             : Array.isArray(body.stack_aggregates)
               ? body.stack_aggregates
-              : [body];
-          setLiveAggregates((prev) => [...prev, ...rawAggregates].slice(-200));
+              : Array.isArray(body.aggregates)
+                ? body.aggregates
+                : [body];
 
-          if (!Array.isArray(body) && body.pid !== undefined) {
-            setLivePid(body.pid);
+          const normalized = rawAggregates
+            .map((item, idx) => normalizeAggregate(item, idx))
+            .filter((item) => item.stack.length > 0 && item.count > 0);
+
+          if (normalized.length > 0) {
+            setLiveAggregates((prev) => [...prev, ...normalized].slice(-200));
+          }
+
+          const nextPid = !Array.isArray(body)
+            ? body.pid ?? body.metadata?.pid
+            : undefined;
+          if (nextPid !== undefined && nextPid !== null) {
+            setLivePid(nextPid);
           }
         } else if (eventType === "blocker_alert") {
-          setLiveAlerts((prev) => [body, ...prev].slice(0, 50));
-        } else if (eventType === "status" && body.pid !== undefined) {
-          setLivePid(body.pid);
+          const normalizedAlert = normalizeAlert(body, Date.now());
+          setLiveAlerts((prev) => [normalizedAlert, ...prev].slice(0, 50));
+        } else if (eventType === "status") {
+          const nextPid = body.pid ?? body.metadata?.pid;
+          if (nextPid !== undefined && nextPid !== null) {
+            setLivePid(nextPid);
+          }
         }
       } catch {
         // Ignore malformed WebSocket frames

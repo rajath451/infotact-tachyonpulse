@@ -4,6 +4,7 @@ import AlertPanel from "./components/AlertPanel";
 import FlameControls from "./components/FlameControls";
 import ViewTabs from "./components/ViewTabs";
 import AsyncFlame from "./components/AsyncFlame";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
 
 function inferStackView(entry) {
@@ -66,11 +67,16 @@ export default function App() {
         onResetZoom={handleResetZoom}
       />
 
-      <AlertPanel
-        alerts={alerts}
-        selectedAlertIndex={selectedAlertState?.index ?? null}
-        onSelectAlert={setSelectedAlertState}
-      />
+      <ErrorBoundary
+        label="Event-Loop Blocker Alerts"
+        onReset={() => setSelectedAlertState(null)}
+      >
+        <AlertPanel
+          alerts={alerts}
+          selectedAlertIndex={selectedAlertState?.index ?? null}
+          onSelectAlert={setSelectedAlertState}
+        />
+      </ErrorBoundary>
 
       <ViewTabs
         activeView={stackView}
@@ -79,16 +85,24 @@ export default function App() {
         threadCount={threadCount}
       />
 
-      <AsyncFlame
-        ref={flameGraphRef}
-        aggregates={aggregates}
-        mode={mode}
-        stackView={stackView}
-        searchQuery={searchQuery}
-        pid={pid}
-        selectedAlert={selectedAlertState?.alert ?? null}
-        onClearAlert={() => setSelectedAlertState(null)}
-      />
+      <ErrorBoundary
+        label="FlameGraph Visualization"
+        onReset={() => {
+          flameGraphRef.current?.resetZoom?.();
+          setSelectedAlertState(null);
+        }}
+      >
+        <AsyncFlame
+          ref={flameGraphRef}
+          aggregates={aggregates}
+          mode={mode}
+          stackView={stackView}
+          searchQuery={searchQuery}
+          pid={pid}
+          selectedAlert={selectedAlertState?.alert ?? null}
+          onClearAlert={() => setSelectedAlertState(null)}
+        />
+      </ErrorBoundary>
     </main>
   );
 }

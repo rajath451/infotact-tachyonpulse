@@ -13,7 +13,7 @@ function inferViewType(entry) {
   return "async";
 }
 
-function normalizeAggregate(raw, index) {
+export function normalizeAggregate(raw, index) {
   const rawStack = raw?.stack ?? raw?.frames ?? raw?.callstack ?? raw?.path ?? "";
   const stack =
     typeof rawStack === "string"
@@ -43,7 +43,7 @@ function normalizeAggregate(raw, index) {
   };
 }
 
-function normalizeAlert(raw, index) {
+export function normalizeAlert(raw, index) {
   const rawStack = raw?.stack ?? raw?.frames ?? raw?.callstack ?? "";
   const stack =
     typeof rawStack === "string"

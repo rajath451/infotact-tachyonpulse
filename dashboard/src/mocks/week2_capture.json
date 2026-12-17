@@ -1,0 +1,63 @@
+{
+  "metadata": {
+    "pid": 48290,
+    "capture_id": "week2-gate1-snapshot-001",
+    "captured_at": "2026-12-16T14:30:00Z",
+    "python_version": "3.15",
+    "target_service": "fastapi-placement-simulator"
+  },
+  "stack_aggregates": [
+    {
+      "stack": "uvicorn.server.run;fastapi.routing.api_route;simulate_blocking_endpoint;time.sleep",
+      "count": 148,
+      "mode": "wall",
+      "view_type": "async"
+    },
+    {
+      "stack": "uvicorn.server.run;fastapi.routing.api_route;handle_async_request;asyncio.gather;fetch_candidate_profiles",
+      "count": 92,
+      "mode": "cpu",
+      "view_type": "async"
+    },
+    {
+      "stack": "uvicorn.server.run;fastapi.routing.api_route;score_interview_batch;compute_rubric_metrics",
+      "count": 64,
+      "mode": "cpu",
+      "view_type": "async"
+    },
+    {
+      "stack": "MainThread;threading.Thread.run;ThreadPoolExecutor._worker;run_sync_io_task",
+      "count": 53,
+      "mode": "gil",
+      "view_type": "thread"
+    },
+    {
+      "stack": "MainThread;threading.Thread.run;ThreadPoolExecutor._worker;sqlite3.Cursor.execute",
+      "count": 37,
+      "mode": "wall",
+      "view_type": "thread"
+    }
+  ],
+  "alerts": [
+    {
+      "timestamp": "2026-12-16T14:30:04.210Z",
+      "severity": "critical",
+      "coroutine": "simulate_blocking_endpoint",
+      "culprit": "time.sleep",
+      "duration_ms": 54.8,
+      "threshold_ms": 20.0,
+      "message": "Synchronous blocking call (time.sleep) exceeded 20ms event-loop threshold during load test.",
+      "stack": "uvicorn.server.run;fastapi.routing.api_route;simulate_blocking_endpoint;time.sleep"
+    },
+    {
+      "timestamp": "2026-12-16T14:30:09.845Z",
+      "severity": "warning",
+      "coroutine": "score_interview_batch",
+      "culprit": "compute_rubric_metrics",
+      "duration_ms": 26.4,
+      "threshold_ms": 20.0,
+      "message": "CPU-bound loop inside coroutine approached event-loop latency budget.",
+      "stack": "uvicorn.server.run;fastapi.routing.api_route;score_interview_batch;compute_rubric_metrics"
+    }
+  ]
+}

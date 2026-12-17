@@ -16,7 +16,10 @@ TachyonPulse/
 ├── README.md
 ├── LICENSE
 ├── docs/
-│   └── schema.json
+│   ├── schema.json
+│   ├── day6-load-test.md
+│   ├── test-status.md
+│   └── week2_capture.json
 ├── simulator/
 │   └── routes/
 ├── sampler/
@@ -71,6 +74,51 @@ Use pull requests to merge completed work into `main`. The team lead reviews int
 4. Add or update tests when changing payload behavior.
 5. Never commit API keys, passwords, access tokens, or local environment files.
 
+## Building Rust, Running Tests & Zero-Edit Launcher (Week 2)
+
+> Runtime notes: Event-loop blocker hooks use `sys.monitoring` (introduced in Python 3.12 via PEP 669) running on Python 3.15 alongside `profiling.sampling`. Design target for profiler runtime overhead (`NFR-01`) is `< 2%` (synthetic median verified in `tests/test_end_to_end_integration.py`; live FastAPI server overhead is evaluated with 60-second Locust load runs).
+
+### 1. Install Python & Test Dependencies
+
+```powershell
+pip install -r requirements.txt
+```
+
+### 2. Build & Test the Rust + PyO3 Aggregator (`aggregator/`)
+
+Requires Rust (`cargo` / `rustc`) and `maturin` installed in the active virtual environment:
+
+```powershell
+cd aggregator
+cargo test --tests
+maturin develop --release
+cd ..
+```
+
+*(If `tachyonpulse_aggregator` is not compiled on a host machine, Python unit tests for PyO3 automatically skip cleanly while the rest of the suite runs.)*
+
+### 3. Run the Python Test Suite
+
+```powershell
+python -m pytest tests -v
+```
+
+### 4. Zero-Edit ASGI / FastAPI Blocker Launcher
+
+Attach `CoroBlockerHook` (`> 20ms` warning, `>= 50ms` critical) to any ASGI app such as `simulator.main:app` **without editing target application code**:
+
+```powershell
+# Profiled run (captures sanitized blocker alerts JSON):
+python -m aggregator.launcher simulator.main:app --port 8000 --alerts-out blocker_alerts.json
+
+# Baseline run for RPS comparison (hook disabled):
+python -m aggregator.launcher simulator.main:app --port 8000 --no-hook
+```
+
+### 5. Week 2 Static Snapshot Export (`docs/week2_capture.json`)
+
+`docs/week2_capture.json` contains a captured Track A export (async coroutine stacks, thread stacks, `> 20ms`/`>= 50ms` blocker alerts, and WebSocket message envelopes) validated strictly against `docs/schema.json` for dashboard verification.
+
 ## Current status
 
-This repository is being initialized for Phase 1. Component-specific setup instructions will be added as each track is implemented.
+Week 1 core profiling, Rust/PyO3 aggregation, and Week 2 modular blocker pipeline, `security_guard` (`NFR-05`), zero-edit `aggregator.launcher`, and `docs/week2_capture.json` schema export are implemented on the `sanskruti` branch. See `docs/test-status.md` for verified local test results.

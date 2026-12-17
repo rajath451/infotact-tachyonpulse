@@ -4,10 +4,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+from sampler.modes import DEFAULT_MODE, async_flags, mode_flags
 from sampler.permissions import PermissionCheckError, check_permissions
-from sampler.modes import DEFAULT_MODE, mode_flags
 
-# Flag names live here so they are easy to fix if Python 3.15 changes them.
 # Verify with: python3.15 -m profiling.sampling attach --help
 FLAG_DURATION = "-d"
 FLAG_RATE = "-r"
@@ -20,8 +19,8 @@ class AttachError(Exception):
 
 
 def build_command(pid, freq, duration, output_path, python_exe=None,
-                  mode=DEFAULT_MODE, all_threads=False):
-
+                  mode=DEFAULT_MODE, all_threads=False,
+                  async_aware=False, async_mode="running"):
     """Build the Tachyon attach command line (no target edits needed)."""
     return [
         python_exe or sys.executable,
@@ -31,28 +30,25 @@ def build_command(pid, freq, duration, output_path, python_exe=None,
         FLAG_COLLAPSED,
         FLAG_OUTPUT, str(output_path),
         *mode_flags(mode, all_threads),
+        *async_flags(async_aware, async_mode),
         str(pid),
     ]
 
+
 def attach_and_sample(pid, freq=1000, duration=10.0, python_exe=None,
-                      mode=DEFAULT_MODE, all_threads=False):
-
-    """Attach to `pid`, sample it, and return raw folded stack lines.
-
-    Each line looks like: "frame_a;frame_b;frame_c 12"
-    """
-    # 1. Permission checks first (clear errors instead of cryptic crashes).
+                      mode=DEFAULT_MODE, all_threads=False,
+                      async_aware=False, async_mode="running"):
+    """Attach to `pid`, sample it, and return raw folded stack lines."""
     try:
         for warning in check_permissions(pid):
             print(f"[warn] {warning}", file=sys.stderr)
     except PermissionCheckError as exc:
         raise AttachError(str(exc)) from exc
 
-    # 2. Run Tachyon as an external process.
     with tempfile.TemporaryDirectory() as tmp:
         out_file = Path(tmp) / "samples.collapsed"
         cmd = build_command(pid, freq, duration, out_file, python_exe,
-                            mode, all_threads)
+                            mode, all_threads, async_aware, async_mode)
         try:
             result = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=duration + 30

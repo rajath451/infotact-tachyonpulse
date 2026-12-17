@@ -112,6 +112,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         description="Launch an ASGI/FastAPI app with zero-edit TachyonPulse blocker detection."
     )
     parser.add_argument(
+        "target",
+        nargs="?",
+        default=None,
+        help="Optional positional ASGI import spec (e.g. simulator.main:app)",
+    )
+    parser.add_argument(
         "--app",
         default="simulator.main:app",
         help="Target ASGI import spec in 'module:attr' format (default: simulator.main:app)",
@@ -158,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     """CLI entrypoint for launching unmodified ASGI apps with or without blocker hooks."""
     args = build_arg_parser().parse_args(argv)
     alerts = launch_asgi_app(
-        app_spec=args.app,
+        app_spec=args.target or args.app,
         host=args.host,
         port=args.port,
         threshold_ms=args.threshold_ms,

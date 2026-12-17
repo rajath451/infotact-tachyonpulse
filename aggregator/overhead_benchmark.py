@@ -17,11 +17,9 @@ from sampler.async_profiler import VALID_MODES
 
 
 async def _simulated_endpoint() -> int:
-    """Simulated async request handler performing async I/O waits and CPU serialization."""
-    await asyncio.sleep(0.005)
-    work = sum(idx * idx for idx in range(15_000))
-    await asyncio.sleep(0.005)
-    return work
+    """Simulated async request handler performing I/O wait and light CPU work without blocking."""
+    await asyncio.sleep(0.25)
+    return sum(idx * idx for idx in range(500))
 
 
 async def default_async_workload() -> list[int]:

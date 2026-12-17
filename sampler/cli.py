@@ -2,7 +2,7 @@
 import argparse
 import json
 
-from sampler.attacher import AttachError, attach_and_sample
+from sampler.safe_attach import STATUS_OK, safe_attach_and_sample
 from sampler.formatter import build_payload
 from sampler.modes import DEFAULT_MODE, SamplingMode
 

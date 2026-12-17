@@ -8,7 +8,10 @@ export function buildFlameTree(aggregates = [], rootName = "root") {
       .split(";")
       .map((frame) => frame.trim())
       .filter(Boolean);
-    const count = Number(item.sample_count) || 0;
+
+    const rawCount =
+      item.sample_count ?? item.count ?? item.samples ?? item.value ?? 0;
+    const count = Number(rawCount) || 0;
 
     if (frames.length === 0 || count <= 0) continue;
 

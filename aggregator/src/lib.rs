@@ -1,0 +1,181 @@
+//! PyO3 native extension bindings for TachyonPulse Rust folded-stack aggregation.
+
+pub mod counter;
+
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::{PyDict, PyList};
+
+pub use counter::{
+    aggregate_folded_lines, check_blocker, diff_aggregates, parse_folded_line, parse_folded_lines,
+    utc_now_iso, BlockerEvaluation, FoldedRecord, ParseError, StackAggregate, StackCounter,
+    StackDiff,
+};
+
+const VALID_MODES: [&str; 4] = ["wall", "cpu", "gil", "exception"];
+
+fn validate_mode(mode: &str) -> PyResult<()> {
+    if VALID_MODES.contains(&mode) {
+        Ok(())
+    } else {
+        Err(PyValueError::new_err(format!(
+            "Unsupported profiling mode {mode:?}; expected one of {VALID_MODES:?}"
+        )))
+    }
+}
+
+fn validate_pid(pid: u64) -> PyResult<()> {
+    if pid >= 1 {
+        Ok(())
+    } else {
+        Err(PyValueError::new_err("pid must be >= 1"))
+    }
+}
+
+fn aggregates_to_py<'py>(
+    py: Python<'py>,
+    items: &[StackAggregate],
+    pid: u64,
+    mode: &str,
+) -> PyResult<Bound<'py, PyList>> {
+    let out = PyList::empty(py);
+    let ts = utc_now_iso();
+    for item in items {
+        let row = PyDict::new(py);
+        row.set_item("type", "stack_aggregate")?;
+        row.set_item("timestamp", &ts)?;
+        row.set_item("pid", pid)?;
+        row.set_item("mode", mode)?;
+        row.set_item("stack", &item.stack)?;
+        row.set_item("sample_count", item.sample_count)?;
+        row.set_item("percentage", item.percentage)?;
+        out.append(row)?;
+    }
+    Ok(out)
+}
+
+/// Parse semicolon-delimited folded stack text (`[tid:<id>;]a;b;c <count>`) into Python dicts.
+#[pyfunction]
+#[pyo3(name = "parse_folded_lines")]
+fn parse_folded_lines_py<'py>(py: Python<'py>, lines: &str) -> PyResult<Bound<'py, PyList>> {
+    let parsed = parse_folded_lines(lines).map_err(|e| PyValueError::new_err(e.message))?;
+    let out = PyList::empty(py);
+    for rec in parsed {
+        let row = PyDict::new(py);
+        row.set_item("frames", rec.frames)?;
+        row.set_item("sample_count", rec.sample_count)?;
+        if let Some(tid) = rec.thread_id {
+            row.set_item("thread_id", tid)?;
+        }
+        out.append(row)?;
+    }
+    Ok(out)
+}
+
+/// Parse and aggregate folded-stack lines in Rust HashMap and return sorted `stack_aggregate` dicts.
+#[pyfunction]
+#[pyo3(name = "aggregate_folded_lines", signature = (lines, pid=1, mode="wall"))]
+fn aggregate_folded_lines_py<'py>(
+    py: Python<'py>,
+    lines: &str,
+    pid: u64,
+    mode: &str,
+) -> PyResult<Bound<'py, PyList>> {
+    validate_pid(pid)?;
+    validate_mode(mode)?;
+    let aggs = aggregate_folded_lines(lines).map_err(|e| PyValueError::new_err(e.message))?;
+    aggregates_to_py(py, &aggs, pid, mode)
+}
+
+/// Evaluate whether a synchronous coroutine execution duration exceeded `threshold_ms`.
+#[pyfunction]
+#[pyo3(name = "evaluate_blocker", signature = (coroutine, duration_ms, threshold_ms=20.0, critical_ms=50.0, pid=1))]
+fn evaluate_blocker_py<'py>(
+    py: Python<'py>,
+    coroutine: &str,
+    duration_ms: f64,
+    threshold_ms: f64,
+    critical_ms: f64,
+    pid: u64,
+) -> PyResult<Option<Bound<'py, PyDict>>> {
+    validate_pid(pid)?;
+    let res = check_blocker(coroutine, duration_ms, threshold_ms, critical_ms)
+        .map_err(|e| PyValueError::new_err(e.message))?;
+    match res {
+        None => Ok(None),
+        Some(alert) => {
+            let dict = PyDict::new(py);
+            dict.set_item("type", "blocker_alert")?;
+            dict.set_item("timestamp", utc_now_iso())?;
+            dict.set_item("pid", pid)?;
+            dict.set_item("coroutine", alert.coroutine)?;
+            dict.set_item("duration_ms", alert.duration_ms)?;
+            dict.set_item("threshold_ms", alert.threshold_ms)?;
+            dict.set_item("severity", alert.severity)?;
+            dict.set_item("message", alert.message)?;
+            Ok(Some(dict))
+        }
+    }
+}
+
+/// Stateful high-speed Rust HashMap stack counter exposed to Python via PyO3.
+#[pyclass(name = "StackCounter")]
+pub struct PyStackCounter {
+    inner: StackCounter,
+    pid: u64,
+    mode: String,
+}
+
+#[pymethods]
+impl PyStackCounter {
+    #[new]
+    #[pyo3(signature = (pid=1, mode="wall"))]
+    fn new(pid: u64, mode: &str) -> PyResult<Self> {
+        validate_pid(pid)?;
+        validate_mode(mode)?;
+        Ok(Self {
+            inner: StackCounter::new(),
+            pid,
+            mode: mode.to_owned(),
+        })
+    }
+
+    fn add_folded_lines(&mut self, lines: &str) -> PyResult<usize> {
+        self.inner
+            .add_folded_lines(lines)
+            .map_err(|e| PyValueError::new_err(e.message))
+    }
+
+    #[pyo3(signature = (frames, sample_count=1))]
+    fn add_frames(&mut self, frames: Vec<String>, sample_count: u64) -> PyResult<()> {
+        self.inner
+            .add_frames(&frames, sample_count)
+            .map_err(|e| PyValueError::new_err(e.message))
+    }
+
+    fn total_samples(&self) -> u64 {
+        self.inner.total_samples()
+    }
+
+    fn unique_stacks(&self) -> usize {
+        self.inner.unique_stacks()
+    }
+
+    fn clear(&mut self) {
+        self.inner.clear();
+    }
+
+    fn summarize<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+        let items = self.inner.summarize();
+        aggregates_to_py(py, &items, self.pid, &self.mode)
+    }
+}
+
+#[pymodule]
+fn tachyonpulse_aggregator(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(parse_folded_lines_py, m)?)?;
+    m.add_function(wrap_pyfunction!(aggregate_folded_lines_py, m)?)?;
+    m.add_function(wrap_pyfunction!(evaluate_blocker_py, m)?)?;
+    m.add_class::<PyStackCounter>()?;
+    Ok(())
+}

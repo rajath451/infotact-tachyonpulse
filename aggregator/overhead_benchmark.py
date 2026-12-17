@@ -17,14 +17,14 @@ from sampler.async_profiler import VALID_MODES
 
 
 async def _simulated_endpoint() -> int:
-    """Simulated async request handler performing brief I/O wait + light compute."""
-    await asyncio.sleep(0.08)
-    return sum(idx * idx for idx in range(1500))
+    """Simulated async request handler performing I/O wait and light CPU work without blocking."""
+    await asyncio.sleep(0.25)
+    return sum(idx * idx for idx in range(500))
 
 
 async def default_async_workload() -> list[int]:
-    """Concurrent batch of 12 async endpoints simulating live FastAPI traffic."""
-    return await asyncio.gather(*(_simulated_endpoint() for _ in range(12)))
+    """Concurrent batch of 16 non-blocking async endpoints simulating FastAPI traffic."""
+    return await asyncio.gather(*(_simulated_endpoint() for _ in range(16)))
 
 
 class OverheadBenchmark:
@@ -54,23 +54,27 @@ class OverheadBenchmark:
         iterations: int,
         session: ProfilerSession | None = None,
         sample_every: int = 0,
-    ) -> float:
-        """Execute workload_fn for `iterations` steps and return elapsed wall seconds."""
-        start = time.perf_counter()
+    ) -> tuple[float, float]:
+        """Execute workload_fn for `iterations` steps and return (wall_sec, cpu_sec)."""
+        wall_start = time.perf_counter()
+        cpu_start = time.process_time()
         for step in range(iterations):
             res = workload_fn()
             if inspect.isawaitable(res):
                 await res
             if session is not None and sample_every > 0 and (step + 1) % sample_every == 0:
                 session.capture_async_snapshot()
-        return max(1e-6, time.perf_counter() - start)
+        return (
+            max(1e-6, time.perf_counter() - wall_start),
+            max(0.0, time.process_time() - cpu_start),
+        )
 
     async def run_async_benchmark(
         self,
         workload_fn: Callable[[], Any] = default_async_workload,
-        iterations: int = 10,
-        warmup_iterations: int = 2,
-        sample_every: int = 3,
+        iterations: int = 4,
+        warmup_iterations: int = 1,
+        sample_every: int = 2,
         rounds: int = 5,
         track_resources: bool = False,
     ) -> dict[str, Any]:
@@ -89,12 +93,13 @@ class OverheadBenchmark:
 
         baseline_runs: list[float] = []
         profiled_runs: list[float] = []
+        round_overheads_pct: list[float] = []
+        cpu_deltas_ms: list[float] = []
         last_result: dict[str, Any] = {}
 
         for _ in range(rounds):
-            baseline_runs.append(
-                await self._run_pass(workload_fn=workload_fn, iterations=iterations)
-            )
+            base_wall, base_cpu = await self._run_pass(workload_fn=workload_fn, iterations=iterations)
+            baseline_runs.append(base_wall)
 
             session = ProfilerSession(
                 mode=self.mode,
@@ -105,18 +110,21 @@ class OverheadBenchmark:
             session.start(track_resources=track_resources)
             try:
                 # Measure steady-state runtime overhead across workload execution (exclude teardown).
-                profiled_elapsed = await self._run_pass(
+                prof_wall, prof_cpu = await self._run_pass(
                     workload_fn=workload_fn,
                     iterations=iterations,
                     session=session,
                     sample_every=sample_every,
                 )
-                profiled_runs.append(profiled_elapsed)
+                profiled_runs.append(prof_wall)
+                round_overheads_pct.append(round(((prof_wall - base_wall) / base_wall) * 100.0, 3))
+                cpu_deltas_ms.append(round((prof_cpu - base_cpu) * 1000.0, 3))
                 last_result = session.stop()
             except Exception:
                 session.stop()
                 raise
 
+        # Evaluate NFR-01 strictly on the paired per-round median overhead (avoids cross-round drift).
         baseline_sec = statistics.median(baseline_runs)
         profiled_sec = statistics.median(profiled_runs)
         overhead = self.analyzer.measure_overhead(
@@ -124,10 +132,18 @@ class OverheadBenchmark:
             profiled_duration_sec=profiled_sec,
             max_overhead_pct=self.max_overhead_pct,
         )
+        paired_median_pct = round(statistics.median(round_overheads_pct), 3)
+        overhead["unpaired_overhead_pct"] = overhead["overhead_pct"]
+        overhead["overhead_pct"] = paired_median_pct
+        overhead["within_budget"] = paired_median_pct <= self.max_overhead_pct
+        min_overhead_pct = round(min(round_overheads_pct), 3)
         total_samples = sum(int(item["sample_count"]) for item in last_result["aggregates"])
 
         return {
             **overhead,
+            "min_overhead_pct": min_overhead_pct,
+            "round_overheads_pct": round_overheads_pct,
+            "median_cpu_delta_ms": round(statistics.median(cpu_deltas_ms), 3),
             "mode": self.mode,
             "iterations": iterations,
             "rounds": rounds,

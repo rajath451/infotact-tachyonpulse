@@ -10,6 +10,7 @@ import time
 from typing import Any
 
 from sampler.async_profiler import utc_now_iso
+from sampler.blocker_hook import BlockerCooldownTracker
 
 
 def _extract_coroutine_from_frame(frame: Any) -> str:
@@ -41,6 +42,7 @@ class EventLoopBlockerDetector:
         threshold_ms: float = 20.0,
         critical_ms: float = 50.0,
         probe_interval_ms: float = 5.0,
+        cooldown_ms: float = 0.0,
     ) -> None:
         resolved_pid = os.getpid() if pid is None else pid
         if resolved_pid < 1:
@@ -51,14 +53,18 @@ class EventLoopBlockerDetector:
             raise ValueError("critical_ms must be >= threshold_ms")
         if probe_interval_ms <= 0:
             raise ValueError("probe_interval_ms must be > 0")
+        if cooldown_ms < 0:
+            raise ValueError("cooldown_ms must be >= 0")
 
         self.pid = resolved_pid
         self.threshold_ms = float(threshold_ms)
         self.critical_ms = float(critical_ms)
         self.probe_interval_ms = float(probe_interval_ms)
+        self.cooldown_ms = float(cooldown_ms)
 
         self.alerts: list[dict[str, Any]] = []
         self.lag_samples_ms: list[float] = []
+        self._cooldown = BlockerCooldownTracker(cooldown_ms=self.cooldown_ms)
 
         self._running = False
         self._stop_event = threading.Event()
@@ -109,10 +115,25 @@ class EventLoopBlockerDetector:
             "data": alert,
         }
 
+    @property
+    def suppressed_count(self) -> int:
+        """Number of duplicate threshold breaches suppressed while within cooldown_ms."""
+        with self._lock:
+            return self._cooldown.suppressed_count
+
+    def get_offender_summary(self) -> list[dict[str, Any]]:
+        """Return per-coroutine block counts and peak stall duration."""
+        with self._lock:
+            return self._cooldown.summary()
+
     def record_block(self, coroutine: str, duration_ms: float) -> dict[str, Any] | None:
         """Record a measured lag duration and emit an alert if it exceeds threshold_ms."""
         self.lag_samples_ms.append(round(float(duration_ms), 3))
         if duration_ms <= self.threshold_ms:
+            return None
+        with self._lock:
+            should_emit = self._cooldown.record_and_should_emit(coroutine, duration_ms)
+        if not should_emit:
             return None
         alert = self.build_alert(coroutine=coroutine, duration_ms=duration_ms)
         self.alerts.append(alert)

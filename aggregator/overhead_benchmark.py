@@ -124,7 +124,7 @@ class OverheadBenchmark:
                 session.stop()
                 raise
 
-        # Evaluate NFR-01 strictly on medians; expose min_overhead_pct only for diagnostics.
+        # Evaluate NFR-01 strictly on the paired per-round median overhead (avoids cross-round drift).
         baseline_sec = statistics.median(baseline_runs)
         profiled_sec = statistics.median(profiled_runs)
         overhead = self.analyzer.measure_overhead(
@@ -132,6 +132,10 @@ class OverheadBenchmark:
             profiled_duration_sec=profiled_sec,
             max_overhead_pct=self.max_overhead_pct,
         )
+        paired_median_pct = round(statistics.median(round_overheads_pct), 3)
+        overhead["unpaired_overhead_pct"] = overhead["overhead_pct"]
+        overhead["overhead_pct"] = paired_median_pct
+        overhead["within_budget"] = paired_median_pct <= self.max_overhead_pct
         min_overhead_pct = round(min(round_overheads_pct), 3)
         total_samples = sum(int(item["sample_count"]) for item in last_result["aggregates"])
 

@@ -11,7 +11,9 @@ import logging
 import os
 from typing import Any
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+
+from simulator.telemetry_bridge import live_bridge
 
 logger = logging.getLogger(__name__)
 
@@ -262,8 +264,8 @@ ws_manager = WebSocketConnectionManager()
 router = APIRouter(tags=["WebSocket Telemetry"])
 
 
-@router.websocket("/ws/stream")
-async def websocket_telemetry_stream(websocket: WebSocket) -> None:
+@router.websocket("/ws/mock")
+async def websocket_mock_stream(websocket: WebSocket) -> None:
     """Stream mock folded-stack updates and blocker alerts every 2 seconds."""
     await ws_manager.connect(websocket)
     try:
@@ -276,3 +278,23 @@ async def websocket_telemetry_stream(websocket: WebSocket) -> None:
         pass
     finally:
         await ws_manager.disconnect(websocket)
+
+
+@router.websocket("/ws/stream")
+async def websocket_telemetry_stream(
+    websocket: WebSocket,
+    mode: str = Query(default="live", pattern="^(live|mock)$"),
+) -> None:
+    """Stream live ProfilerSession telemetry (default) or mock telemetry (?mode=mock)."""
+    manager = ws_manager if mode == "mock" else live_bridge
+    await manager.connect(websocket)
+    try:
+        while True:
+            # Keep the connection open and detect client disconnect frames.
+            await websocket.receive()
+    except WebSocketDisconnect:
+        pass
+    except RuntimeError:
+        pass
+    finally:
+        await manager.disconnect(websocket)

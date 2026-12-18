@@ -31,3 +31,15 @@ def mode_flags(mode=DEFAULT_MODE, all_threads=False):
     if all_threads:
         flags.append(FLAG_ALL_THREADS)
     return flags
+FLAG_ASYNC_AWARE = "--async-aware"
+FLAG_ASYNC_MODE = "--async-mode"
+ASYNC_MODES = ("running", "all")
+
+
+def async_flags(async_aware=False, async_mode="running"):
+    """Flags for asyncio task-aware sampling (empty list when disabled)."""
+    if not async_aware:
+        return []
+    if async_mode not in ASYNC_MODES:
+        raise ValueError(f"Invalid async mode '{async_mode}'. Choose: running, all")
+    return [FLAG_ASYNC_AWARE, FLAG_ASYNC_MODE, async_mode]

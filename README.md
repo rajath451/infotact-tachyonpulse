@@ -76,7 +76,8 @@ Use pull requests to merge completed work into `main`. The team lead reviews int
 
 ## Building Rust, Running Tests & Zero-Edit Launcher (Week 2)
 
-> Runtime notes: Event-loop blocker hooks use `sys.monitoring` (introduced in Python 3.12 via PEP 669) running on Python 3.15 alongside `profiling.sampling`. Design target for profiler runtime overhead (`NFR-01`) is `< 2%` (synthetic median verified in `tests/test_end_to_end_integration.py`; live FastAPI server overhead is evaluated with 60-second Locust load runs).
+> Runtime notes: Event-loop blocker hooks use `sys.monitoring` (introduced in Python 3.12 via PEP 669) running on Python 3.15 alongside `profiling.sampling`. Design target for profiler runtime overhead (`NFR-01`) is `< 2%` (synthetic median verified in `tests/test_end_to_end_integration.py`).  
+> (I/O-heavy synthetic check: most of each request is `asyncio.sleep`, so it verifies loop-level overhead only. The throughput evidence comes from the Locust runs in `docs/day7-overhead-results.md`.)
 
 ### 1. Install Python & Test Dependencies
 

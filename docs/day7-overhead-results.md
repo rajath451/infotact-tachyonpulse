@@ -43,12 +43,17 @@
 
 - **Median Baseline RPS** (`[9.30, 9.30, 9.47]`): **`9.30 RPS`**
 - **Median Hooked RPS** (`[9.34, 9.58, 9.37]`): **`9.37 RPS`**
-- **Median Throughput Change:** **`-0.753%`** drop (hooked median within pacing variance and below the **`< 2.0%` NFR-01** overhead target)
-- **Median Response Time (`p50` / `p95` / `p99`):**
-  - Baseline medians: `p50 = 74.0 ms`, `p95 = 220.0 ms`, `p99 = 280.0 ms`
-  - Hooked medians: `p50 = 78.0 ms`, `p95 = 230.0 ms`, `p99 = 260.0 ms`
+- **Median Throughput Change:** hooked median RPS (`9.37`) was `0.753%` *higher* than baseline (`9.30`), i.e. within noise (no measurable throughput loss in this test).
 
-> **Methodology Note:** `simulator/locustfile.py` uses `wait_time = between(1.0, 3.0)` per user, so 20 concurrent users are pacing-limited at `~9.3–9.6 RPS` rather than CPU-saturated. The paired synthetic micro-benchmark in `tests/test_end_to_end_integration.py` (`OverheadBenchmark`) separately verifies intrinsic loop overhead (`<= 2.0%` median).
+### Latency medians (3 runs each)
+
+| Metric | Baseline | Hooked | Change |
+|---|---|---|---|
+| Avg (ms) | 99.06 | 100.80 | +1.8% |
+| p50 (ms) | 74 | 78 | +5.4% |
+| p95 (ms) | 220 | 230 | +4.5% |
+
+> This load is pacing-limited (20 users, `wait_time = between(1, 3)` gives ~9-10 req/s regardless of server speed), so RPS cannot expose overhead. Latency is the more informative signal here. Saturation run: see `docs/day8-saturation-results.md` (planned).
 
 ---
 

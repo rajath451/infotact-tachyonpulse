@@ -45,7 +45,7 @@ How overhead is minimized toward the **`< 2%` NFR-01 design target**:
 ## 3. Mid Viva Technical Q&A Summary
 
 - **Why is the NFR-01 benchmark verdict based on `median` instead of `min`?**
-  - Evaluating `within_budget` on the `min` round can pass using a best-case outlier. Computing `within_budget = overhead_pct <= max_overhead_pct` on the **median** across paired rounds gives an honest central tendency while keeping `min_overhead_pct` and `round_overheads_pct` strictly informational.
+  - Evaluating `within_budget` on the `min` round can pass using a best-case outlier. Computing `within_budget = overhead_pct <= max_overhead_pct` on the **paired per-round median** gives an honest central tendency while keeping `min_overhead_pct` and `round_overheads_pct` strictly informational. (I/O-heavy synthetic check: most of each request is `asyncio.sleep`, so it verifies loop-level overhead only. The throughput evidence comes from the Locust runs in `docs/day7-overhead-results.md`.)
 - **How does `aggregator.launcher` attach with zero target code edits?**
   - Passing `simulator.main:app` to `python -m aggregator.launcher` imports the target ASGI object dynamically, activates `CoroBlockerHook` before starting `uvicorn`, flushes sanitized JSON alerts live on breach detections, and releases `sys.monitoring` tool IDs on shutdown.
 - **What was the `PY_UNWIND` bug and how was it resolved?**

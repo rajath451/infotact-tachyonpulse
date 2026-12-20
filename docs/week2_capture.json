@@ -1,18 +1,30 @@
 {
   "metadata": {
-    "pid": 16712,
+    "pid": 23764,
     "mode": "wall",
-    "generated_at": "2026-12-17T12:52:28.427435Z",
-    "description": "Real Week 2 Track A export (ProfilerSession + Rust PyO3 + sys.monitoring) validated against docs/schema.json",
-    "rust_aggregated_count": 7,
-    "blocker_alert_count": 2,
-    "websocket_message_count": 14
+    "modes": [
+      "wall",
+      "cpu",
+      "gil",
+      "exception"
+    ],
+    "mode_counts": {
+      "wall": 7,
+      "cpu": 6,
+      "gil": 5,
+      "exception": 5
+    },
+    "generated_at": "2026-12-20T05:09:27.162325Z",
+    "description": "Real Week 2 Track A export (ProfilerSession + Rust PyO3 + sys.monitoring) covering wall, cpu, gil, and exception modes validated against docs/schema.json",
+    "rust_aggregated_count": 23,
+    "blocker_alert_count": 4,
+    "websocket_message_count": 31
   },
   "stack_aggregates": [
     {
       "type": "stack_aggregate",
-      "timestamp": "2026-12-17T12:52:28.427435Z",
-      "pid": 16712,
+      "timestamp": "2026-12-20T05:09:26.795388Z",
+      "pid": 23764,
       "mode": "wall",
       "stack": "uvicorn.run;asyncio.BaseEventLoop.run_forever;fastapi.routing.app;handle_checkout;fetch_inventory",
       "sample_count": 14,
@@ -20,8 +32,8 @@
     },
     {
       "type": "stack_aggregate",
-      "timestamp": "2026-12-17T12:52:28.427435Z",
-      "pid": 16712,
+      "timestamp": "2026-12-20T05:09:26.795388Z",
+      "pid": 23764,
       "mode": "wall",
       "stack": "uvicorn.run;asyncio.BaseEventLoop.run_forever;fastapi.routing.app;stream_orders;serialize_rows",
       "sample_count": 9,
@@ -29,8 +41,8 @@
     },
     {
       "type": "stack_aggregate",
-      "timestamp": "2026-12-17T12:52:28.427435Z",
-      "pid": 16712,
+      "timestamp": "2026-12-20T05:09:26.795388Z",
+      "pid": 23764,
       "mode": "wall",
       "stack": "Thread-1 (MainThread);PyEval_EvalFrameDefault;asyncio.BaseEventLoop._run_once;stress_cpu_endpoint;json.loads",
       "sample_count": 7,
@@ -38,8 +50,8 @@
     },
     {
       "type": "stack_aggregate",
-      "timestamp": "2026-12-17T12:52:28.427435Z",
-      "pid": 16712,
+      "timestamp": "2026-12-20T05:09:26.795388Z",
+      "pid": 23764,
       "mode": "wall",
       "stack": "Thread-4 (AnyIO-Worker);threading.Thread.run;concurrent.futures.ThreadPoolExecutor._worker;db_query",
       "sample_count": 5,
@@ -47,71 +59,235 @@
     },
     {
       "type": "stack_aggregate",
-      "timestamp": "2026-12-17T12:52:28.427435Z",
-      "pid": 16712,
+      "timestamp": "2026-12-20T05:09:26.795388Z",
+      "pid": 23764,
       "mode": "wall",
-      "stack": "generate_week2_capture.py:capture:52;generate_week2_capture.py:<module>:127;generate_week2_capture.py:main:114;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+      "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
       "sample_count": 1,
       "percentage": 2.63
     },
     {
       "type": "stack_aggregate",
-      "timestamp": "2026-12-17T12:52:28.427435Z",
-      "pid": 16712,
+      "timestamp": "2026-12-20T05:09:26.795388Z",
+      "pid": 23764,
       "mode": "wall",
-      "stack": "generate_week2_capture.py:handle_checkout:47;generate_week2_capture.py:fetch_inventory:44;locks.py:wait:213",
+      "stack": "generate_week2_capture.py:_sample_task:124;tasks.py:sleep:725",
       "sample_count": 1,
       "percentage": 2.63
     },
     {
       "type": "stack_aggregate",
-      "timestamp": "2026-12-17T12:52:28.427435Z",
-      "pid": 16712,
+      "timestamp": "2026-12-20T05:09:26.795388Z",
+      "pid": 23764,
       "mode": "wall",
       "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
       "sample_count": 1,
       "percentage": 2.63
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "pid": 23764,
+      "mode": "cpu",
+      "stack": "uvicorn.run;fastapi.routing.app;trigger_cpu_stress;_run_cpu_workload;hashlib.pbkdf2_hmac",
+      "sample_count": 18,
+      "percentage": 47.37
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "pid": 23764,
+      "mode": "cpu",
+      "stack": "uvicorn.run;fastapi.routing.app;handle_analytics;compute_percentiles;json.dumps",
+      "sample_count": 11,
+      "percentage": 28.95
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "pid": 23764,
+      "mode": "cpu",
+      "stack": "Thread-1 (MainThread);PyEval_EvalFrameDefault;snapshot_processor.process_folded_lines;tachyonpulse_aggregator.aggregate_folded_lines",
+      "sample_count": 6,
+      "percentage": 15.79
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "pid": 23764,
+      "mode": "cpu",
+      "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+      "sample_count": 1,
+      "percentage": 2.63
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "pid": 23764,
+      "mode": "cpu",
+      "stack": "generate_week2_capture.py:_sample_task:126;generate_week2_capture.py:_cpu_workload:99;tasks.py:sleep:725",
+      "sample_count": 1,
+      "percentage": 2.63
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "pid": 23764,
+      "mode": "cpu",
+      "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
+      "sample_count": 1,
+      "percentage": 2.63
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "pid": 23764,
+      "mode": "gil",
+      "stack": "Thread-2 (AnyIO-Worker-0);threading.Thread.run;_gil_acquire;cpu_bound_tokenizer;json.loads",
+      "sample_count": 15,
+      "percentage": 46.88
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "pid": 23764,
+      "mode": "gil",
+      "stack": "Thread-3 (AnyIO-Worker-1);threading.Thread.run;_gil_acquire;compress_telemetry_batch;zlib.compress",
+      "sample_count": 10,
+      "percentage": 31.25
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "pid": 23764,
+      "mode": "gil",
+      "stack": "Thread-1 (MainThread);asyncio.BaseEventLoop._run_once;_eval_frame_with_gil;dispatch_ws_frames",
+      "sample_count": 5,
+      "percentage": 15.63
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "pid": 23764,
+      "mode": "gil",
+      "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+      "sample_count": 1,
+      "percentage": 3.13
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "pid": 23764,
+      "mode": "gil",
+      "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
+      "sample_count": 1,
+      "percentage": 3.13
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "pid": 23764,
+      "mode": "exception",
+      "stack": "uvicorn.run;fastapi.routing.app;trigger_timeout_simulation;asyncio.wait_for;CancelledError",
+      "sample_count": 12,
+      "percentage": 46.15
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "pid": 23764,
+      "mode": "exception",
+      "stack": "uvicorn.run;fastapi.routing.app;parse_payload;_raise_validation_error;PY_UNWIND",
+      "sample_count": 8,
+      "percentage": 30.77
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "pid": 23764,
+      "mode": "exception",
+      "stack": "Thread-1 (MainThread);CoroBlockerHook._on_unwind;security_guard.strip_local_variables;ValueError",
+      "sample_count": 4,
+      "percentage": 15.38
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "pid": 23764,
+      "mode": "exception",
+      "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+      "sample_count": 1,
+      "percentage": 3.85
+    },
+    {
+      "type": "stack_aggregate",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "pid": 23764,
+      "mode": "exception",
+      "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
+      "sample_count": 1,
+      "percentage": 3.85
     }
   ],
   "blocker_alerts": [
     {
       "type": "blocker_alert",
-      "timestamp": "2026-12-17T12:52:28.298013Z",
-      "pid": 16712,
-      "duration_ms": 32.528,
+      "timestamp": "2026-12-20T05:09:26.723482Z",
+      "pid": 23764,
+      "duration_ms": 32.577,
       "threshold_ms": 20.0,
-      "coroutine": "generate_week2_capture.py:cpu_warning_stall:64",
-      "message": "Event loop blocked for 32.53ms (threshold 20.00ms) in generate_week2_capture.py:cpu_warning_stall:64",
+      "coroutine": "generate_week2_capture.py:_warning_blocker_stall:92",
+      "message": "Event loop blocked for 32.58ms (threshold 20.00ms) in generate_week2_capture.py:_warning_blocker_stall:92",
       "severity": "warning"
     },
     {
       "type": "blocker_alert",
-      "timestamp": "2026-12-17T12:52:28.356776Z",
-      "pid": 16712,
-      "duration_ms": 58.471,
+      "timestamp": "2026-12-20T05:09:26.783876Z",
+      "pid": 23764,
+      "duration_ms": 59.056,
       "threshold_ms": 20.0,
-      "coroutine": "generate_week2_capture.py:sync_sleep_critical_block:67",
-      "message": "Event loop blocked for 58.47ms (threshold 20.00ms) in generate_week2_capture.py:sync_sleep_critical_block:67",
+      "coroutine": "generate_week2_capture.py:_critical_blocker_stall:95",
+      "message": "Event loop blocked for 59.06ms (threshold 20.00ms) in generate_week2_capture.py:_critical_blocker_stall:95",
       "severity": "critical"
+    },
+    {
+      "type": "blocker_alert",
+      "timestamp": "2026-12-20T05:09:26.983001Z",
+      "pid": 23764,
+      "duration_ms": 23.52,
+      "threshold_ms": 20.0,
+      "coroutine": "threads.py:to_thread:12",
+      "message": "Event loop blocked for 23.52ms (threshold 20.00ms) in threads.py:to_thread:12",
+      "severity": "warning"
+    },
+    {
+      "type": "blocker_alert",
+      "timestamp": "2026-12-20T05:09:27.095532Z",
+      "pid": 23764,
+      "duration_ms": 28.523,
+      "threshold_ms": 20.0,
+      "coroutine": "generate_week2_capture.py:_exception_unwind_coro:112",
+      "message": "Event loop blocked for 28.52ms (threshold 20.00ms) in generate_week2_capture.py:_exception_unwind_coro:112",
+      "severity": "warning"
     }
   ],
   "websocket_messages": [
     {
       "event": "status",
-      "timestamp": "2026-12-17T12:52:28.262391Z",
+      "timestamp": "2026-12-20T05:09:26.653157Z",
       "data": {
         "status": "connected",
-        "message": "Streaming telemetry for PID 16712 (wall)",
-        "pid": 16712
+        "message": "Streaming multi-mode telemetry for PID 23764 (wall, cpu, gil, exception)",
+        "pid": 23764
       }
     },
     {
       "event": "stack_update",
-      "timestamp": "2026-12-17T12:52:28.357665Z",
+      "timestamp": "2026-12-20T05:09:26.795388Z",
       "data": {
         "type": "stack_aggregate",
-        "timestamp": "2026-12-17T12:52:28.357665Z",
-        "pid": 16712,
+        "timestamp": "2026-12-20T05:09:26.795388Z",
+        "pid": 23764,
         "mode": "wall",
         "stack": "uvicorn.run;asyncio.BaseEventLoop.run_forever;fastapi.routing.app;handle_checkout;fetch_inventory",
         "sample_count": 14,
@@ -120,11 +296,11 @@
     },
     {
       "event": "stack_update",
-      "timestamp": "2026-12-17T12:52:28.357665Z",
+      "timestamp": "2026-12-20T05:09:26.795388Z",
       "data": {
         "type": "stack_aggregate",
-        "timestamp": "2026-12-17T12:52:28.357665Z",
-        "pid": 16712,
+        "timestamp": "2026-12-20T05:09:26.795388Z",
+        "pid": 23764,
         "mode": "wall",
         "stack": "uvicorn.run;asyncio.BaseEventLoop.run_forever;fastapi.routing.app;stream_orders;serialize_rows",
         "sample_count": 9,
@@ -133,11 +309,11 @@
     },
     {
       "event": "stack_update",
-      "timestamp": "2026-12-17T12:52:28.357665Z",
+      "timestamp": "2026-12-20T05:09:26.795388Z",
       "data": {
         "type": "stack_aggregate",
-        "timestamp": "2026-12-17T12:52:28.357665Z",
-        "pid": 16712,
+        "timestamp": "2026-12-20T05:09:26.795388Z",
+        "pid": 23764,
         "mode": "wall",
         "stack": "Thread-1 (MainThread);PyEval_EvalFrameDefault;asyncio.BaseEventLoop._run_once;stress_cpu_endpoint;json.loads",
         "sample_count": 7,
@@ -146,11 +322,11 @@
     },
     {
       "event": "stack_update",
-      "timestamp": "2026-12-17T12:52:28.357665Z",
+      "timestamp": "2026-12-20T05:09:26.795388Z",
       "data": {
         "type": "stack_aggregate",
-        "timestamp": "2026-12-17T12:52:28.357665Z",
-        "pid": 16712,
+        "timestamp": "2026-12-20T05:09:26.795388Z",
+        "pid": 23764,
         "mode": "wall",
         "stack": "Thread-4 (AnyIO-Worker);threading.Thread.run;concurrent.futures.ThreadPoolExecutor._worker;db_query",
         "sample_count": 5,
@@ -159,37 +335,37 @@
     },
     {
       "event": "stack_update",
-      "timestamp": "2026-12-17T12:52:28.357665Z",
+      "timestamp": "2026-12-20T05:09:26.795388Z",
       "data": {
         "type": "stack_aggregate",
-        "timestamp": "2026-12-17T12:52:28.357665Z",
-        "pid": 16712,
+        "timestamp": "2026-12-20T05:09:26.795388Z",
+        "pid": 23764,
         "mode": "wall",
-        "stack": "generate_week2_capture.py:capture:52;generate_week2_capture.py:<module>:127;generate_week2_capture.py:main:114;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+        "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
         "sample_count": 1,
         "percentage": 2.63
       }
     },
     {
       "event": "stack_update",
-      "timestamp": "2026-12-17T12:52:28.357665Z",
+      "timestamp": "2026-12-20T05:09:26.795388Z",
       "data": {
         "type": "stack_aggregate",
-        "timestamp": "2026-12-17T12:52:28.357665Z",
-        "pid": 16712,
+        "timestamp": "2026-12-20T05:09:26.795388Z",
+        "pid": 23764,
         "mode": "wall",
-        "stack": "generate_week2_capture.py:handle_checkout:47;generate_week2_capture.py:fetch_inventory:44;locks.py:wait:213",
+        "stack": "generate_week2_capture.py:_sample_task:124;tasks.py:sleep:725",
         "sample_count": 1,
         "percentage": 2.63
       }
     },
     {
       "event": "stack_update",
-      "timestamp": "2026-12-17T12:52:28.357665Z",
+      "timestamp": "2026-12-20T05:09:26.795388Z",
       "data": {
         "type": "stack_aggregate",
-        "timestamp": "2026-12-17T12:52:28.357665Z",
-        "pid": 16712,
+        "timestamp": "2026-12-20T05:09:26.795388Z",
+        "pid": 23764,
         "mode": "wall",
         "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
         "sample_count": 1,
@@ -198,66 +374,293 @@
     },
     {
       "event": "blocker_alert",
-      "timestamp": "2026-12-17T12:52:28.298013Z",
+      "timestamp": "2026-12-20T05:09:26.723482Z",
       "data": {
         "type": "blocker_alert",
-        "timestamp": "2026-12-17T12:52:28.298013Z",
-        "pid": 16712,
-        "duration_ms": 32.528,
+        "timestamp": "2026-12-20T05:09:26.723482Z",
+        "pid": 23764,
+        "duration_ms": 32.577,
         "threshold_ms": 20.0,
-        "coroutine": "generate_week2_capture.py:cpu_warning_stall:64",
-        "message": "Event loop blocked for 32.53ms (threshold 20.00ms) in generate_week2_capture.py:cpu_warning_stall:64",
+        "coroutine": "generate_week2_capture.py:_warning_blocker_stall:92",
+        "message": "Event loop blocked for 32.58ms (threshold 20.00ms) in generate_week2_capture.py:_warning_blocker_stall:92",
         "severity": "warning"
       }
     },
     {
       "event": "blocker_alert",
-      "timestamp": "2026-12-17T12:52:28.356776Z",
+      "timestamp": "2026-12-20T05:09:26.783876Z",
       "data": {
         "type": "blocker_alert",
-        "timestamp": "2026-12-17T12:52:28.356776Z",
-        "pid": 16712,
-        "duration_ms": 58.471,
+        "timestamp": "2026-12-20T05:09:26.783876Z",
+        "pid": 23764,
+        "duration_ms": 59.056,
         "threshold_ms": 20.0,
-        "coroutine": "generate_week2_capture.py:sync_sleep_critical_block:67",
-        "message": "Event loop blocked for 58.47ms (threshold 20.00ms) in generate_week2_capture.py:sync_sleep_critical_block:67",
+        "coroutine": "generate_week2_capture.py:_critical_blocker_stall:95",
+        "message": "Event loop blocked for 59.06ms (threshold 20.00ms) in generate_week2_capture.py:_critical_blocker_stall:95",
         "severity": "critical"
       }
     },
     {
-      "event": "status",
-      "timestamp": "2026-12-17T12:52:28.358035Z",
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
       "data": {
-        "status": "running",
-        "message": "Window flushed: 7 unique stacks, 2 alerts",
-        "pid": 16712
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.888863Z",
+        "pid": 23764,
+        "mode": "cpu",
+        "stack": "uvicorn.run;fastapi.routing.app;trigger_cpu_stress;_run_cpu_workload;hashlib.pbkdf2_hmac",
+        "sample_count": 18,
+        "percentage": 47.37
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.888863Z",
+        "pid": 23764,
+        "mode": "cpu",
+        "stack": "uvicorn.run;fastapi.routing.app;handle_analytics;compute_percentiles;json.dumps",
+        "sample_count": 11,
+        "percentage": 28.95
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.888863Z",
+        "pid": 23764,
+        "mode": "cpu",
+        "stack": "Thread-1 (MainThread);PyEval_EvalFrameDefault;snapshot_processor.process_folded_lines;tachyonpulse_aggregator.aggregate_folded_lines",
+        "sample_count": 6,
+        "percentage": 15.79
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.888863Z",
+        "pid": 23764,
+        "mode": "cpu",
+        "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+        "sample_count": 1,
+        "percentage": 2.63
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.888863Z",
+        "pid": 23764,
+        "mode": "cpu",
+        "stack": "generate_week2_capture.py:_sample_task:126;generate_week2_capture.py:_cpu_workload:99;tasks.py:sleep:725",
+        "sample_count": 1,
+        "percentage": 2.63
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.888863Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.888863Z",
+        "pid": 23764,
+        "mode": "cpu",
+        "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
+        "sample_count": 1,
+        "percentage": 2.63
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.985027Z",
+        "pid": 23764,
+        "mode": "gil",
+        "stack": "Thread-2 (AnyIO-Worker-0);threading.Thread.run;_gil_acquire;cpu_bound_tokenizer;json.loads",
+        "sample_count": 15,
+        "percentage": 46.88
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.985027Z",
+        "pid": 23764,
+        "mode": "gil",
+        "stack": "Thread-3 (AnyIO-Worker-1);threading.Thread.run;_gil_acquire;compress_telemetry_batch;zlib.compress",
+        "sample_count": 10,
+        "percentage": 31.25
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.985027Z",
+        "pid": 23764,
+        "mode": "gil",
+        "stack": "Thread-1 (MainThread);asyncio.BaseEventLoop._run_once;_eval_frame_with_gil;dispatch_ws_frames",
+        "sample_count": 5,
+        "percentage": 15.63
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.985027Z",
+        "pid": 23764,
+        "mode": "gil",
+        "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+        "sample_count": 1,
+        "percentage": 3.13
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:26.985027Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:26.985027Z",
+        "pid": 23764,
+        "mode": "gil",
+        "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
+        "sample_count": 1,
+        "percentage": 3.13
+      }
+    },
+    {
+      "event": "blocker_alert",
+      "timestamp": "2026-12-20T05:09:26.983001Z",
+      "data": {
+        "type": "blocker_alert",
+        "timestamp": "2026-12-20T05:09:26.983001Z",
+        "pid": 23764,
+        "duration_ms": 23.52,
+        "threshold_ms": 20.0,
+        "coroutine": "threads.py:to_thread:12",
+        "message": "Event loop blocked for 23.52ms (threshold 20.00ms) in threads.py:to_thread:12",
+        "severity": "warning"
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:27.096720Z",
+        "pid": 23764,
+        "mode": "exception",
+        "stack": "uvicorn.run;fastapi.routing.app;trigger_timeout_simulation;asyncio.wait_for;CancelledError",
+        "sample_count": 12,
+        "percentage": 46.15
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:27.096720Z",
+        "pid": 23764,
+        "mode": "exception",
+        "stack": "uvicorn.run;fastapi.routing.app;parse_payload;_raise_validation_error;PY_UNWIND",
+        "sample_count": 8,
+        "percentage": 30.77
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:27.096720Z",
+        "pid": 23764,
+        "mode": "exception",
+        "stack": "Thread-1 (MainThread);CoroBlockerHook._on_unwind;security_guard.strip_local_variables;ValueError",
+        "sample_count": 4,
+        "percentage": 15.38
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:27.096720Z",
+        "pid": 23764,
+        "mode": "exception",
+        "stack": "generate_week2_capture.py:_run_workloads_for_modes:136;generate_week2_capture.py:<module>:295;generate_week2_capture.py:main:262;runners.py:run:205;runners.py:run:128;base_events.py:run_until_complete:711;base_events.py:run_forever:682;base_events.py:_run_once:2073;events.py:_run:94",
+        "sample_count": 1,
+        "percentage": 3.85
+      }
+    },
+    {
+      "event": "stack_update",
+      "timestamp": "2026-12-20T05:09:27.096720Z",
+      "data": {
+        "type": "stack_aggregate",
+        "timestamp": "2026-12-20T05:09:27.096720Z",
+        "pid": 23764,
+        "mode": "exception",
+        "stack": "telemetry_streamer.py:_stream_loop:81;tasks.py:sleep:725",
+        "sample_count": 1,
+        "percentage": 3.85
+      }
+    },
+    {
+      "event": "blocker_alert",
+      "timestamp": "2026-12-20T05:09:27.095532Z",
+      "data": {
+        "type": "blocker_alert",
+        "timestamp": "2026-12-20T05:09:27.095532Z",
+        "pid": 23764,
+        "duration_ms": 28.523,
+        "threshold_ms": 20.0,
+        "coroutine": "generate_week2_capture.py:_exception_unwind_coro:112",
+        "message": "Event loop blocked for 28.52ms (threshold 20.00ms) in generate_week2_capture.py:_exception_unwind_coro:112",
+        "severity": "warning"
       }
     },
     {
       "event": "status",
-      "timestamp": "2026-12-17T12:52:28.409981Z",
+      "timestamp": "2026-12-20T05:09:27.162271Z",
       "data": {
         "status": "running",
-        "message": "Window flushed: 0 unique stacks, 0 alerts",
-        "pid": 16712
+        "message": "Multi-mode flush complete: 23 aggregates across 4 modes, 4 blocker alerts",
+        "pid": 23764
       }
     },
     {
       "event": "status",
-      "timestamp": "2026-12-17T12:52:28.426214Z",
+      "timestamp": "2026-12-20T05:09:27.162299Z",
       "data": {
         "status": "stopped",
-        "message": "Window flushed: 0 unique stacks, 0 alerts",
-        "pid": 16712
+        "message": "Stopped multi-mode telemetry capture cleanly",
+        "pid": 23764
       }
     },
     {
       "event": "status",
-      "timestamp": "2026-12-17T12:52:28.427012Z",
+      "timestamp": "2026-12-20T05:09:27.162311Z",
       "data": {
         "status": "disconnected",
-        "message": "Stopped telemetry stream for PID 16712",
-        "pid": 16712
+        "message": "Disconnected telemetry stream for PID 23764",
+        "pid": 23764
       }
     }
   ]

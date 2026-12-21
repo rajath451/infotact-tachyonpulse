@@ -159,8 +159,19 @@ pub fn diff_folded_trees_py<'py>(
     Ok(out)
 }
 
+fn strip_line_suffix(label: &str) -> &str {
+    let clean = label.trim();
+    if let Some((prefix, suffix)) = clean.rsplit_once(':') {
+        if !prefix.is_empty() && !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()) {
+            return prefix;
+        }
+    }
+    clean
+}
+
 /// Evaluate whether a synchronous coroutine execution duration exceeded `threshold_ms`.
 #[pyfunction]
+#[allow(clippy::too_many_arguments)]
 #[pyo3(
     name = "evaluate_blocker",
     signature = (coroutine, duration_ms, threshold_ms=20.0, critical_ms=50.0, pid=1, stack=None, culprit=None)
@@ -184,7 +195,8 @@ pub fn evaluate_blocker_py<'py>(
             let resolved_culprit = culprit
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .unwrap_or(alert.coroutine.as_str());
+                .map(strip_line_suffix)
+                .unwrap_or_else(|| strip_line_suffix(alert.coroutine.as_str()));
             let resolved_stack = stack
                 .map(str::trim)
                 .filter(|s| !s.is_empty())

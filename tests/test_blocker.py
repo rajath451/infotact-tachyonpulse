@@ -91,13 +91,20 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
             async def sync_blocking_io() -> None:
                 time.sleep(0.055)
 
+            async def outer_route() -> None:
+                await sync_blocking_io()
+
             await non_blocking_io()
-            await sync_blocking_io()
+            await outer_route()
 
         self.assertEqual(len(hook.alerts), 1)
         alert = hook.alerts[0]
         self.assertEqual(alert["severity"], "critical")
         self.assertIn("sync_blocking_io", alert["coroutine"])
+        self.assertEqual(alert["culprit"], alert["coroutine"])
+        self.assertIn(";", alert["stack"])
+        self.assertIn("outer_route", alert["stack"])
+        self.assertTrue(alert["stack"].endswith(alert["culprit"]))
 
         self.assert_valid_schema_json(alert)
         ws_msg = hook.to_websocket_message(alert)
@@ -112,11 +119,23 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
         warn_alert = rust_agg.evaluate_blocker("routes.py:warn_route:12", 32.5, 20.0, 50.0, 9393)
         self.assertIsNotNone(warn_alert)
         self.assertEqual(warn_alert["severity"], "warning")
+        self.assertEqual(warn_alert["culprit"], "routes.py:warn_route:12")
+        self.assertEqual(warn_alert["stack"], "routes.py:warn_route:12")
         self.assert_valid_schema_json(warn_alert)
 
-        crit_alert = rust_agg.evaluate_blocker("routes.py:crit_route:25", 64.0, 20.0, 50.0, 9393)
+        crit_alert = rust_agg.evaluate_blocker(
+            "routes.py:crit_route:25",
+            64.0,
+            20.0,
+            50.0,
+            9393,
+            stack="routes.py:app:1;routes.py:crit_route:25",
+            culprit="routes.py:crit_route:25",
+        )
         self.assertIsNotNone(crit_alert)
         self.assertEqual(crit_alert["severity"], "critical")
+        self.assertEqual(crit_alert["stack"], "routes.py:app:1;routes.py:crit_route:25")
+        self.assertEqual(crit_alert["culprit"], "routes.py:crit_route:25")
         self.assert_valid_schema_json(crit_alert)
 
         ws_envelope = {

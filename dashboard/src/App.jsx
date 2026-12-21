@@ -6,6 +6,7 @@ import ViewTabs from "./components/ViewTabs";
 import AsyncFlame from "./components/AsyncFlame";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
+import { hasMatchingFrame } from "./utils/telemetrySchema";
 
 function inferStackView(entry) {
   if (entry?.view_type === "async" || entry?.view_type === "thread") {
@@ -39,6 +40,22 @@ export default function App() {
     }
     return { asyncCount: asyncTotal, threadCount: threadTotal };
   }, [aggregates]);
+
+  const visibleAggregates = useMemo(() => {
+    return (aggregates ?? []).filter((item) => {
+      const matchesView = inferStackView(item) === stackView;
+      const matchesMode =
+        mode === "all" || !item?.mode || item.mode === mode;
+      return matchesView && matchesMode;
+    });
+  }, [aggregates, mode, stackView]);
+
+  const selectedAlert = selectedAlertState?.alert ?? null;
+
+  const hasFrameMatch = useMemo(
+    () => hasMatchingFrame(selectedAlert, visibleAggregates),
+    [selectedAlert, visibleAggregates]
+  );
 
   const handleResetZoom = () => {
     flameGraphRef.current?.resetZoom();
@@ -74,7 +91,10 @@ export default function App() {
         <AlertPanel
           alerts={alerts}
           selectedAlertIndex={selectedAlertState?.index ?? null}
+          selectedAlert={selectedAlert}
+          hasFrameMatch={hasFrameMatch}
           onSelectAlert={setSelectedAlertState}
+          onClearHighlight={() => setSelectedAlertState(null)}
         />
       </ErrorBoundary>
 
@@ -99,7 +119,7 @@ export default function App() {
           stackView={stackView}
           searchQuery={searchQuery}
           pid={pid}
-          selectedAlert={selectedAlertState?.alert ?? null}
+          selectedAlert={selectedAlert}
           onClearAlert={() => setSelectedAlertState(null)}
         />
       </ErrorBoundary>

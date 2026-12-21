@@ -8,7 +8,7 @@ import time
 from typing import Any
 
 from sampler.async_profiler import utc_now_iso
-from sampler.blocker_hook import CoroBlockerHook
+from sampler.blocker_hook import CoroBlockerHook, strip_frame_line
 
 
 @dataclass(frozen=True)
@@ -69,13 +69,14 @@ class BlockerTimer:
         if duration_ms <= 0:
             raise ValueError("duration_ms must be > 0")
         clean_coro = coroutine.strip()
+        default_symbol = strip_frame_line(clean_coro)
         event = CoroTimingEvent(
             coroutine=clean_coro,
             duration_ms=round(float(duration_ms), 3),
             timestamp=utc_now_iso(),
             pid=self.pid,
-            stack=stack.strip() if stack and stack.strip() else clean_coro,
-            culprit=culprit.strip() if culprit and culprit.strip() else clean_coro,
+            stack=stack.strip() if stack and stack.strip() else default_symbol,
+            culprit=culprit.strip() if culprit and culprit.strip() else default_symbol,
         )
         self._manual_events.append(event)
         return event

@@ -168,6 +168,8 @@ class CoroBlockerHook:
         if self_ns > self._threshold_ns:
             rounded_ms = round(self_ns / 1_000_000.0, 3)
             coro_label = _format_code(code)
+            parent_labels = [_format_code(entry[0]) for entry in stack]
+            stack_path = ";".join([*parent_labels, coro_label]) if parent_labels else coro_label
             with self._lock:
                 if self._cooldown.record_and_should_emit(coro_label, rounded_ms, now_ns=now_ns):
                     severity = "critical" if rounded_ms >= self.critical_ms else "warning"
@@ -179,6 +181,8 @@ class CoroBlockerHook:
                             "duration_ms": rounded_ms,
                             "threshold_ms": self.threshold_ms,
                             "coroutine": coro_label,
+                            "culprit": coro_label,
+                            "stack": stack_path,
                             "message": (
                                 f"Event loop blocked for {rounded_ms:.2f}ms "
                                 f"(threshold {self.threshold_ms:.2f}ms) in {coro_label}"

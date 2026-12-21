@@ -13,24 +13,38 @@ from sampler.async_profiler import utc_now_iso
 from sampler.blocker_hook import BlockerCooldownTracker
 
 
-def _extract_coroutine_from_frame(frame: Any) -> str:
-    """Walk a live Python stack frame to identify the innermost async coroutine."""
+def _extract_stack_from_frame(frame: Any) -> tuple[str, str]:
+    """Walk a live Python stack frame and return `(culprit, semicolon_delimited_stack)`."""
     coro_candidates: list[str] = []
+    all_frames: list[str] = []
     cur = frame
     while cur is not None:
         code = cur.f_code
+        label = f"{os.path.basename(code.co_filename)}:{code.co_name}:{cur.f_lineno}"
+        all_frames.append(label)
         # CO_COROUTINE (0x80) or CO_ITERABLE_COROUTINE (0x100) marks async functions.
         if code.co_flags & 0x180:
-            coro_candidates.append(f"{os.path.basename(code.co_filename)}:{code.co_name}:{cur.f_lineno}")
+            coro_candidates.append(label)
         cur = cur.f_back
 
     if coro_candidates:
-        # cur walks innermost -> outermost, so index 0 is the direct blocking coroutine.
-        return coro_candidates[0]
-    if frame is not None:
-        code = frame.f_code
-        return f"{os.path.basename(code.co_filename)}:{code.co_name}:{frame.f_lineno}"
-    return "unknown_coroutine"
+        culprit = coro_candidates[0]
+    elif all_frames:
+        culprit = all_frames[0]
+    else:
+        culprit = "unknown_coroutine"
+
+    if all_frames:
+        # Order frames outermost -> innermost to match stack_aggregates format.
+        all_frames.reverse()
+        return culprit, ";".join(all_frames)
+    return culprit, culprit
+
+
+def _extract_coroutine_from_frame(frame: Any) -> str:
+    """Walk a live Python stack frame to identify the innermost async coroutine."""
+    culprit, _ = _extract_stack_from_frame(frame)
+    return culprit
 
 
 class EventLoopBlockerDetector:
@@ -71,6 +85,7 @@ class EventLoopBlockerDetector:
         self._loop_thread_id: int | None = None
         self._last_tick: float = 0.0
         self._captured_culprit: str | None = None
+        self._captured_stack: str | None = None
         self._lock = threading.Lock()
         self._heartbeat_task: asyncio.Task[None] | None = None
         self._watchdog_thread: threading.Thread | None = None
@@ -84,6 +99,8 @@ class EventLoopBlockerDetector:
         coroutine: str,
         duration_ms: float,
         timestamp: str | None = None,
+        stack: str | None = None,
+        culprit: str | None = None,
     ) -> dict[str, Any]:
         """Build a blocker_alert object conforming to docs/schema.json."""
         if not coroutine:
@@ -93,6 +110,8 @@ class EventLoopBlockerDetector:
 
         rounded_ms = round(float(duration_ms), 3)
         severity = self.classify_severity(rounded_ms)
+        resolved_culprit = culprit.strip() if culprit and culprit.strip() else coroutine
+        resolved_stack = stack.strip() if stack and stack.strip() else resolved_culprit
         return {
             "type": "blocker_alert",
             "timestamp": timestamp or utc_now_iso(),
@@ -100,6 +119,8 @@ class EventLoopBlockerDetector:
             "duration_ms": rounded_ms,
             "threshold_ms": self.threshold_ms,
             "coroutine": coroutine,
+            "culprit": resolved_culprit,
+            "stack": resolved_stack,
             "message": (
                 f"Event loop blocked for {rounded_ms:.2f}ms "
                 f"(threshold {self.threshold_ms:.2f}ms) in {coroutine}"
@@ -126,7 +147,13 @@ class EventLoopBlockerDetector:
         with self._lock:
             return self._cooldown.summary()
 
-    def record_block(self, coroutine: str, duration_ms: float) -> dict[str, Any] | None:
+    def record_block(
+        self,
+        coroutine: str,
+        duration_ms: float,
+        stack: str | None = None,
+        culprit: str | None = None,
+    ) -> dict[str, Any] | None:
         """Record a measured lag duration and emit an alert if it exceeds threshold_ms."""
         self.lag_samples_ms.append(round(float(duration_ms), 3))
         if duration_ms <= self.threshold_ms:
@@ -135,7 +162,12 @@ class EventLoopBlockerDetector:
             should_emit = self._cooldown.record_and_should_emit(coroutine, duration_ms)
         if not should_emit:
             return None
-        alert = self.build_alert(coroutine=coroutine, duration_ms=duration_ms)
+        alert = self.build_alert(
+            coroutine=coroutine,
+            duration_ms=duration_ms,
+            stack=stack,
+            culprit=culprit,
+        )
         self.alerts.append(alert)
         return alert
 
@@ -155,10 +187,11 @@ class EventLoopBlockerDetector:
             if elapsed_ms > self.threshold_ms:
                 frame = sys._current_frames().get(loop_tid)
                 if frame is not None:
-                    culprit = _extract_coroutine_from_frame(frame)
+                    culprit, captured_stack = _extract_stack_from_frame(frame)
                     with self._lock:
                         if self._captured_culprit is None:
                             self._captured_culprit = culprit
+                            self._captured_stack = captured_stack
 
     async def _heartbeat(self) -> None:
         """Measure actual loop scheduling lag between consecutive sleep ticks."""
@@ -167,6 +200,7 @@ class EventLoopBlockerDetector:
             with self._lock:
                 self._last_tick = time.perf_counter()
                 self._captured_culprit = None
+                self._captured_stack = None
 
             t0 = time.perf_counter()
             await asyncio.sleep(interval_sec)
@@ -175,11 +209,17 @@ class EventLoopBlockerDetector:
 
             with self._lock:
                 culprit = self._captured_culprit
+                captured_stack = self._captured_stack
 
             if lag_ms > self.threshold_ms:
                 if culprit is None:
                     culprit = self._guess_running_task_name()
-                self.record_block(coroutine=culprit, duration_ms=lag_ms)
+                self.record_block(
+                    coroutine=culprit,
+                    duration_ms=lag_ms,
+                    stack=captured_stack or culprit,
+                    culprit=culprit,
+                )
             else:
                 self.lag_samples_ms.append(round(lag_ms, 3))
 

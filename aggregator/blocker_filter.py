@@ -48,11 +48,15 @@ class BlockerFilter:
                 dur_ms = float(item.duration_ms)
                 ts = item.timestamp
                 pid = int(item.pid)
+                stack = item.stack or coro
+                culprit = item.culprit or coro
             else:
                 coro = str(item["coroutine"])
                 dur_ms = float(item["duration_ms"])
                 ts = item.get("timestamp")
                 pid = int(item.get("pid", 1))
+                stack = str(item.get("stack") or item.get("culprit") or coro)
+                culprit = str(item.get("culprit") or coro)
 
             if not self.is_blocking(dur_ms):
                 continue
@@ -62,6 +66,8 @@ class BlockerFilter:
             accepted.append(
                 {
                     "coroutine": coro,
+                    "culprit": culprit,
+                    "stack": stack,
                     "duration_ms": round(dur_ms, 3),
                     "timestamp": ts,
                     "pid": pid,

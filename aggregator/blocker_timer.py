@@ -19,6 +19,8 @@ class CoroTimingEvent:
     duration_ms: float
     timestamp: str
     pid: int
+    stack: str | None = None
+    culprit: str | None = None
 
 
 class BlockerTimer:
@@ -54,17 +56,26 @@ class BlockerTimer:
         """Return current high-resolution monotonic clock reading in nanoseconds."""
         return time.perf_counter_ns()
 
-    def record_slice(self, coroutine: str, duration_ms: float) -> CoroTimingEvent:
+    def record_slice(
+        self,
+        coroutine: str,
+        duration_ms: float,
+        stack: str | None = None,
+        culprit: str | None = None,
+    ) -> CoroTimingEvent:
         """Record a measured coroutine slice duration explicitly for pipeline testing."""
         if not coroutine or not coroutine.strip():
             raise ValueError("coroutine must be a non-empty string")
         if duration_ms <= 0:
             raise ValueError("duration_ms must be > 0")
+        clean_coro = coroutine.strip()
         event = CoroTimingEvent(
-            coroutine=coroutine.strip(),
+            coroutine=clean_coro,
             duration_ms=round(float(duration_ms), 3),
             timestamp=utc_now_iso(),
             pid=self.pid,
+            stack=stack.strip() if stack and stack.strip() else clean_coro,
+            culprit=culprit.strip() if culprit and culprit.strip() else clean_coro,
         )
         self._manual_events.append(event)
         return event
@@ -77,6 +88,8 @@ class BlockerTimer:
                 duration_ms=float(alert["duration_ms"]),
                 timestamp=str(alert["timestamp"]),
                 pid=int(alert["pid"]),
+                stack=alert.get("stack"),
+                culprit=alert.get("culprit"),
             )
             for alert in self.hook.alerts
         ]

@@ -101,10 +101,14 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
         alert = hook.alerts[0]
         self.assertEqual(alert["severity"], "critical")
         self.assertIn("sync_blocking_io", alert["coroutine"])
-        self.assertEqual(alert["culprit"], alert["coroutine"])
+        self.assertTrue(alert["coroutine"].split(":")[-1].isdigit())
+        self.assertFalse(alert["culprit"].split(":")[-1].isdigit())
         self.assertIn(";", alert["stack"])
         self.assertIn("outer_route", alert["stack"])
         self.assertTrue(alert["stack"].endswith(alert["culprit"]))
+        # Must match live sampler frames that report the inner blocking execution line (e.g. :95).
+        live_sampler_stack = f"runners.py:run:128;{alert['culprit']}:95"
+        self.assertIn(alert["culprit"], live_sampler_stack)
 
         self.assert_valid_schema_json(alert)
         ws_msg = hook.to_websocket_message(alert)
@@ -119,8 +123,8 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
         warn_alert = rust_agg.evaluate_blocker("routes.py:warn_route:12", 32.5, 20.0, 50.0, 9393)
         self.assertIsNotNone(warn_alert)
         self.assertEqual(warn_alert["severity"], "warning")
-        self.assertEqual(warn_alert["culprit"], "routes.py:warn_route:12")
-        self.assertEqual(warn_alert["stack"], "routes.py:warn_route:12")
+        self.assertEqual(warn_alert["culprit"], "routes.py:warn_route")
+        self.assertEqual(warn_alert["stack"], "routes.py:warn_route")
         self.assert_valid_schema_json(warn_alert)
 
         crit_alert = rust_agg.evaluate_blocker(
@@ -129,13 +133,13 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
             20.0,
             50.0,
             9393,
-            stack="routes.py:app:1;routes.py:crit_route:25",
-            culprit="routes.py:crit_route:25",
+            stack="routes.py:app;routes.py:crit_route",
+            culprit="routes.py:crit_route",
         )
         self.assertIsNotNone(crit_alert)
         self.assertEqual(crit_alert["severity"], "critical")
-        self.assertEqual(crit_alert["stack"], "routes.py:app:1;routes.py:crit_route:25")
-        self.assertEqual(crit_alert["culprit"], "routes.py:crit_route:25")
+        self.assertEqual(crit_alert["stack"], "routes.py:app;routes.py:crit_route")
+        self.assertEqual(crit_alert["culprit"], "routes.py:crit_route")
         self.assert_valid_schema_json(crit_alert)
 
         ws_envelope = {

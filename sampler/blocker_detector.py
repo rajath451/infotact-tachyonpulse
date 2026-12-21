@@ -10,18 +10,18 @@ import time
 from typing import Any
 
 from sampler.async_profiler import utc_now_iso
-from sampler.blocker_hook import BlockerCooldownTracker
+from sampler.blocker_hook import BlockerCooldownTracker, strip_frame_line
 
 
 def _extract_stack_from_frame(frame: Any) -> tuple[str, str]:
-    """Walk a live Python stack frame and return `(culprit, semicolon_delimited_stack)`."""
+    """Walk a live Python stack frame and return `(coroutine_with_line, semicolon_delimited_stack)`."""
     coro_candidates: list[str] = []
     all_frames: list[str] = []
     cur = frame
     while cur is not None:
         code = cur.f_code
         label = f"{os.path.basename(code.co_filename)}:{code.co_name}:{cur.f_lineno}"
-        all_frames.append(label)
+        all_frames.append(strip_frame_line(label))
         # CO_COROUTINE (0x80) or CO_ITERABLE_COROUTINE (0x100) marks async functions.
         if code.co_flags & 0x180:
             coro_candidates.append(label)
@@ -29,8 +29,9 @@ def _extract_stack_from_frame(frame: Any) -> tuple[str, str]:
 
     if coro_candidates:
         culprit = coro_candidates[0]
-    elif all_frames:
-        culprit = all_frames[0]
+    elif frame is not None:
+        code = frame.f_code
+        culprit = f"{os.path.basename(code.co_filename)}:{code.co_name}:{frame.f_lineno}"
     else:
         culprit = "unknown_coroutine"
 
@@ -38,7 +39,7 @@ def _extract_stack_from_frame(frame: Any) -> tuple[str, str]:
         # Order frames outermost -> innermost to match stack_aggregates format.
         all_frames.reverse()
         return culprit, ";".join(all_frames)
-    return culprit, culprit
+    return culprit, strip_frame_line(culprit)
 
 
 def _extract_coroutine_from_frame(frame: Any) -> str:
@@ -110,8 +111,16 @@ class EventLoopBlockerDetector:
 
         rounded_ms = round(float(duration_ms), 3)
         severity = self.classify_severity(rounded_ms)
-        resolved_culprit = culprit.strip() if culprit and culprit.strip() else coroutine
-        resolved_stack = stack.strip() if stack and stack.strip() else resolved_culprit
+        resolved_culprit = (
+            strip_frame_line(culprit)
+            if culprit and culprit.strip()
+            else strip_frame_line(coroutine)
+        )
+        resolved_stack = (
+            ";".join(strip_frame_line(part) for part in stack.split(";") if part.strip())
+            if stack and stack.strip()
+            else resolved_culprit
+        )
         return {
             "type": "blocker_alert",
             "timestamp": timestamp or utc_now_iso(),

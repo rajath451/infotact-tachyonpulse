@@ -161,7 +161,10 @@ pub fn diff_folded_trees_py<'py>(
 
 /// Evaluate whether a synchronous coroutine execution duration exceeded `threshold_ms`.
 #[pyfunction]
-#[pyo3(name = "evaluate_blocker", signature = (coroutine, duration_ms, threshold_ms=20.0, critical_ms=50.0, pid=1))]
+#[pyo3(
+    name = "evaluate_blocker",
+    signature = (coroutine, duration_ms, threshold_ms=20.0, critical_ms=50.0, pid=1, stack=None, culprit=None)
+)]
 pub fn evaluate_blocker_py<'py>(
     py: Python<'py>,
     coroutine: &str,
@@ -169,6 +172,8 @@ pub fn evaluate_blocker_py<'py>(
     threshold_ms: f64,
     critical_ms: f64,
     pid: u64,
+    stack: Option<&str>,
+    culprit: Option<&str>,
 ) -> PyResult<Option<Bound<'py, PyDict>>> {
     validate_pid(pid)?;
     let res = check_blocker(coroutine, duration_ms, threshold_ms, critical_ms)
@@ -176,11 +181,22 @@ pub fn evaluate_blocker_py<'py>(
     match res {
         None => Ok(None),
         Some(alert) => {
+            let resolved_culprit = culprit
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(alert.coroutine.as_str());
+            let resolved_stack = stack
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(resolved_culprit);
+
             let dict = PyDict::new(py);
             dict.set_item("type", "blocker_alert")?;
             dict.set_item("timestamp", utc_now_iso())?;
             dict.set_item("pid", pid)?;
-            dict.set_item("coroutine", alert.coroutine)?;
+            dict.set_item("coroutine", &alert.coroutine)?;
+            dict.set_item("culprit", resolved_culprit)?;
+            dict.set_item("stack", resolved_stack)?;
             dict.set_item("duration_ms", alert.duration_ms)?;
             dict.set_item("threshold_ms", alert.threshold_ms)?;
             dict.set_item("severity", alert.severity)?;

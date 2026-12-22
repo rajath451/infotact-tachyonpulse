@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Header from "./components/Header";
 import AlertPanel from "./components/AlertPanel";
 import FlameControls from "./components/FlameControls";
@@ -7,6 +7,7 @@ import AsyncFlame from "./components/AsyncFlame";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { hasMatchingFrame } from "./utils/telemetrySchema";
+import { FlameStoreProvider, useFlameActions, useFlameState } from "./state/flameStore.jsx";
 
 function inferStackView(entry) {
   if (entry?.view_type === "async" || entry?.view_type === "thread") {
@@ -19,14 +20,47 @@ function inferStackView(entry) {
   return "async";
 }
 
-export default function App() {
+function DashboardShell() {
   const [mode, setMode] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [stackView, setStackView] = useState("async");
   const [selectedAlertState, setSelectedAlertState] = useState(null);
   const flameGraphRef = useRef(null);
 
-  const { pid, aggregates, alerts, status, useMock, setUseMock } = useTelemetry();
+  const telemetry = useTelemetry();
+  const { hydrateTelemetry, setUseMock } = useFlameActions();
+  const { pid, aggregates, alerts, status, useMock } = useFlameState();
+
+  const {
+    pid: telemetryPid,
+    aggregates: telemetryAggregates,
+    alerts: telemetryAlerts,
+    status: telemetryStatus,
+    useMock: telemetryUseMock,
+    setUseMock: setTelemetryUseMock,
+  } = telemetry;
+
+  useEffect(() => {
+    hydrateTelemetry({
+      pid: telemetryPid,
+      aggregates: telemetryAggregates,
+      alerts: telemetryAlerts,
+      status: telemetryStatus,
+      useMock: telemetryUseMock,
+    });
+  }, [
+    hydrateTelemetry,
+    telemetryPid,
+    telemetryAggregates,
+    telemetryAlerts,
+    telemetryStatus,
+    telemetryUseMock,
+  ]);
+
+  const handleToggleMock = (nextUseMock) => {
+    setUseMock(nextUseMock);
+    setTelemetryUseMock?.(nextUseMock);
+  };
 
   const { asyncCount, threadCount } = useMemo(() => {
     let asyncTotal = 0;
@@ -79,7 +113,7 @@ export default function App() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         useMock={useMock}
-        onToggleMock={setUseMock}
+        onToggleMock={handleToggleMock}
         status={status}
         onResetZoom={handleResetZoom}
       />
@@ -124,5 +158,13 @@ export default function App() {
         />
       </ErrorBoundary>
     </main>
+  );
+}
+
+export default function App() {
+  return (
+    <FlameStoreProvider>
+      <DashboardShell />
+    </FlameStoreProvider>
   );
 }

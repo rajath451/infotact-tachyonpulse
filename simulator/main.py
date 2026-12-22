@@ -120,6 +120,7 @@ app.include_router(regression_router)
 app.include_router(telemetry_router)
 app.include_router(ws_router)
 app.include_router(ws_profile_router)
+live_bridge.register_broadcaster(profile_manager.broadcaster)
 
 
 @app.get("/health", tags=["Health"])

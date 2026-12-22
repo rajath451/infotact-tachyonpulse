@@ -55,6 +55,7 @@ class TelemetryBroadcaster:
         self._stop_event = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         self._session: ProfilerSession | None = None
+        self._pending_external_lines: list[str] = []
         self._validator = _load_validator()
 
         self.batches_broadcast = 0
@@ -83,11 +84,29 @@ class TelemetryBroadcaster:
                 logger.warning("Broadcaster dropped invalid message: %s", exc.message)
         return valid
 
+    async def ingest_folded_lines(self, lines: list[str]) -> int:
+        """Ingest Track A folded-stack lines into the active ProfilerSession."""
+        cleaned = [line.strip() for line in lines if line and line.strip()]
+        if not cleaned:
+            return 0
+
+        session = self._session
+        if session is not None:
+            return await asyncio.to_thread(session.ingest_folded_lines, cleaned)
+
+        self._pending_external_lines.extend(cleaned)
+        return len(cleaned)
+
     async def broadcast_once(self) -> int:
-        """Capture one asyncio snapshot, flush ProfilerSession, and broadcast valid frames."""
+        """Capture one asyncio snapshot, ingest Track A lines, flush, and broadcast."""
         session = self._session
         if session is None:
             return 0
+
+        if self._pending_external_lines:
+            lines = self._pending_external_lines
+            self._pending_external_lines = []
+            await asyncio.to_thread(session.ingest_folded_lines, lines)
 
         loop = asyncio.get_running_loop()
         session.capture_async_snapshot(loop=loop)

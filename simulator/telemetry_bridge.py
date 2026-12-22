@@ -83,6 +83,7 @@ class LiveTelemetryBridge:
         self._session: ProfilerSession | None = None
         self._streamer: TelemetryStreamer | None = None
         self._pending_external_lines: list[str] = []
+        self._broadcasters: list[Any] = []
         self._validator = _load_schema_validator()
 
         self.rejected_messages = 0
@@ -146,11 +147,19 @@ class LiveTelemetryBridge:
         for msg in valid_messages:
             await self.broadcast_json(msg)
 
+    def register_broadcaster(self, broadcaster: Any) -> None:
+        """Register a downstream TelemetryBroadcaster to receive ingested Track A lines."""
+        if broadcaster not in self._broadcasters:
+            self._broadcasters.append(broadcaster)
+
     async def ingest_external_lines(self, lines: list[str]) -> int:
         """Queue folded-stack lines from an external PID/thread sampler for streaming."""
         cleaned = [line.strip() for line in lines if line and line.strip()]
         if not cleaned:
             return 0
+
+        for broadcaster in self._broadcasters:
+            await broadcaster.ingest_folded_lines(cleaned)
 
         async with self._lifecycle_lock:
             session = self._session

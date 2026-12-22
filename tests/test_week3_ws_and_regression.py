@@ -19,6 +19,7 @@ from simulator.routes.regression import (
     get_regression_status,
     trigger_cpu_regression,
 )
+from simulator.telemetry_bridge import LiveTelemetryBridge
 from simulator.ws_broadcaster import BROADCAST_INTERVAL_SECONDS
 from simulator.ws_server import ProfileConnectionManager
 
@@ -133,6 +134,32 @@ class Week3WsAndRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(regression.commit, "regression")
         self.assertEqual(regression.regression_multiplier, 4)
         self.assertGreater(regression.elapsed_ms, baseline.elapsed_ms)
+
+    async def test_live_bridge_forwards_track_a_stacks_to_broadcaster(self) -> None:
+        """Confirm Track A folded stacks ingested via bridge broadcast on /ws/profile."""
+        manager = ProfileConnectionManager(interval_seconds=0.05)
+        bridge = LiveTelemetryBridge(interval_seconds=0.2)
+        bridge.register_broadcaster(manager.broadcaster)
+        client = _FakeProfileSocket()
+
+        await manager.connect(client)
+        try:
+            accepted = await bridge.ingest_external_lines([
+                "uvicorn.main;regression.trigger_cpu_regression;_commit_b_regression_path 11"
+            ])
+            self.assertEqual(accepted, 1)
+            await asyncio.sleep(0.12)
+
+            stack_msgs = [m for m in client.sent_messages if m.get("event") == "stack_update"]
+            self.assertGreaterEqual(len(stack_msgs), 1)
+            self.assertTrue(
+                any("_commit_b_regression_path" in m["data"]["stack"] for m in stack_msgs)
+            )
+            for msg in client.sent_messages:
+                self.validator.validate(msg)
+        finally:
+            await manager.shutdown()
+            await bridge.shutdown()
 
 
 if __name__ == "__main__":

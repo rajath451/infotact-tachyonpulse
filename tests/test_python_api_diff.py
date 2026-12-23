@@ -25,7 +25,7 @@ def _load_schema() -> dict:
 
 
 class TestPythonApiAndDiffEngine(unittest.TestCase):
-    """Validates identical, regressed, and improved stack tree diffs across Rust and Python."""
+    """Validates identical, regressed, and improved stack tree diffs across Python and Rust."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -35,18 +35,53 @@ class TestPythonApiAndDiffEngine(unittest.TestCase):
         baseline = ["tid:101;uvicorn.run;checkout 75", "tid:102;uvicorn.run;health 25"]
         target = ["tid:201;uvicorn.run;checkout 750", "tid:202;uvicorn.run;health 250"]
 
-        for use_rust in (True, False):
-            res = diff_stacks(baseline, target, use_rust=use_rust)
-            self.assertEqual(res["baseline_total_samples"], 100)
-            self.assertEqual(res["target_total_samples"], 1000)
-            self.assertEqual(res["regression_count"], 0)
-            self.assertEqual(res["improvement_count"], 0)
-            self.assertEqual(res["unchanged_count"], 2)
-            self.assertEqual(res["max_regression_pct"], 0.0)
-            self.assertEqual(res["max_improvement_pct"], 0.0)
-            self.assertTrue(all(item["status"] == "unchanged" for item in res["diffs"]))
+        res = diff_stacks(baseline, target, use_rust=False)
+        self.assertEqual(res["backend"], "python")
+        self.assertEqual(res["baseline_total_samples"], 100)
+        self.assertEqual(res["target_total_samples"], 1000)
+        self.assertEqual(res["regression_count"], 0)
+        self.assertEqual(res["improvement_count"], 0)
+        self.assertEqual(res["unchanged_count"], 2)
+        self.assertEqual(res["max_regression_pct"], 0.0)
+        self.assertEqual(res["max_improvement_pct"], 0.0)
+        self.assertTrue(all(item["status"] == "unchanged" for item in res["diffs"]))
 
-    def test_regressed_and_improved_trees_rust_python_parity(self) -> None:
+    @unittest.skipIf(not is_rust_available(), "tachyonpulse_aggregator Rust extension is not installed")
+    def test_rust_identical_and_regressed_improved_parity(self) -> None:
+        baseline = [
+            "main;slow_route;sleep_block 60",
+            "main;fast_route 40",
+        ]
+        target = [
+            "main;slow_route;sleep_block 20",
+            "main;fast_route 50",
+            "main;new_regression;heavy_json 30",
+        ]
+
+        py_res = diff_stacks(baseline, target, use_rust=False)
+        rust_res = diff_stacks(baseline, target, use_rust=True)
+        self.assertEqual(rust_res["backend"], "rust")
+        self.assertEqual(rust_res["diffs"], py_res["diffs"])
+        self.assertEqual(rust_res["regression_count"], 2)
+        self.assertEqual(rust_res["improvement_count"], 1)
+        self.assertEqual(rust_res["max_regression_pct"], 30.0)
+        self.assertEqual(rust_res["max_improvement_pct"], 40.0)
+
+        ident = diff_stacks(
+            ["tid:1;uvicorn.run;checkout 75", "tid:2;uvicorn.run;health 25"],
+            ["tid:3;uvicorn.run;checkout 750", "tid:4;uvicorn.run;health 250"],
+            use_rust=True,
+        )
+        self.assertEqual(ident["backend"], "rust")
+        self.assertEqual(ident["regression_count"], 0)
+        self.assertEqual(ident["improvement_count"], 0)
+        self.assertEqual(ident["unchanged_count"], 2)
+
+        filtered = diff_stacks(baseline, target, min_abs_delta_pct=25.0, use_rust=True)
+        self.assertEqual(len(filtered["diffs"]), 2)
+        self.assertTrue(all(abs(item["delta_pct"]) >= 25.0 for item in filtered["diffs"]))
+
+    def test_regressed_and_improved_trees_python_backend(self) -> None:
         baseline = [
             "main;slow_route;sleep_block 60",
             "main;fast_route 40",
@@ -68,27 +103,19 @@ class TestPythonApiAndDiffEngine(unittest.TestCase):
         self.assertEqual(report["top_regressions"][0]["stack"], "main;new_regression;heavy_json")
         self.assertEqual(report["top_improvements"][0]["stack"], "main;slow_route;sleep_block")
 
-        if is_rust_available():
-            rust_res = diff_stacks(baseline, target, use_rust=True)
-            self.assertEqual(rust_res["backend"], "rust")
-            self.assertEqual(rust_res["diffs"], py_res["diffs"])
-            self.assertEqual(rust_res["regression_count"], py_res["regression_count"])
-            self.assertEqual(rust_res["improvement_count"], py_res["improvement_count"])
-
-        # Confirm min_abs_delta_pct filters small +/-10% shift while keeping 30% & -40%.
-        filtered = diff_stacks(baseline, target, min_abs_delta_pct=25.0, use_rust=True)
+        filtered = diff_stacks(baseline, target, min_abs_delta_pct=25.0, use_rust=False)
         self.assertEqual(len(filtered["diffs"]), 2)
         self.assertTrue(all(abs(item["delta_pct"]) >= 25.0 for item in filtered["diffs"]))
 
     def test_aggregate_stacks_validation_and_schema(self) -> None:
-        self.assertEqual(aggregate_stacks([], pid=10, mode="wall"), [])
-        self.assertEqual(aggregate_stacks("  \n", pid=10, mode="cpu"), [])
+        self.assertEqual(aggregate_stacks([], pid=10, mode="wall", use_rust=False), [])
+        self.assertEqual(aggregate_stacks("  \n", pid=10, mode="cpu", use_rust=False), [])
 
         rows = aggregate_stacks(
             ["tid:1;api;work 6", "tid:2;api;work 4", "api;ping 10"],
             pid=7070,
             mode="cpu",
-            use_rust=True,
+            use_rust=False,
         )
         self.assertEqual(len(rows), 2)
         for row in rows:
@@ -103,15 +130,26 @@ class TestPythonApiAndDiffEngine(unittest.TestCase):
         with self.assertRaises(ValueError):
             diff_stacks(["a;b 1"], ["a;b 1"], min_abs_delta_pct=-0.5)
 
-    def test_benchmark_large_dataset_smoke(self) -> None:
+    @unittest.skipIf(not is_rust_available(), "tachyonpulse_aggregator Rust extension is not installed")
+    def test_rust_aggregate_and_large_dataset_benchmark_smoke(self) -> None:
+        rows = aggregate_stacks(
+            ["tid:1;api;work 6", "tid:2;api;work 4", "api;ping 10"],
+            pid=7070,
+            mode="cpu",
+            use_rust=True,
+        )
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.validator.validate(row)
+
         bench = benchmark_large_dataset(line_count=2000, rounds=2, compare_python=True)
+        self.assertTrue(bench["rust_available"])
         self.assertEqual(bench["line_count"], 2000)
         self.assertEqual(bench["rounds"], 2)
         self.assertGreater(bench["python_agg_median_ms"], 0.0)
-        if is_rust_available():
-            self.assertGreater(bench["rust_agg_median_ms"], 0.0)
-            self.assertGreater(bench["rust_diff_median_ms"], 0.0)
-            self.assertGreater(bench["rust_speedup_x"], 0.0)
+        self.assertGreater(bench["rust_agg_median_ms"], 0.0)
+        self.assertGreater(bench["rust_diff_median_ms"], 0.0)
+        self.assertGreater(bench["rust_speedup_x"], 0.0)
 
 
 if __name__ == "__main__":

@@ -102,12 +102,12 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(alert["severity"], "critical")
         self.assertIn("sync_blocking_io", alert["coroutine"])
         self.assertTrue(alert["coroutine"].split(":")[-1].isdigit())
-        self.assertFalse(alert["culprit"].split(":")[-1].isdigit())
+        self.assertEqual(alert["culprit"], "test_blocker.py:sync_blocking_io")
         self.assertIn(";", alert["stack"])
-        self.assertIn("outer_route", alert["stack"])
-        self.assertTrue(alert["stack"].endswith(alert["culprit"]))
-        # Must match live sampler frames that report the inner blocking execution line (e.g. :95).
-        live_sampler_stack = f"runners.py:run:128;{alert['culprit']}:95"
+        self.assertIn("test_blocker.py:outer_route", alert["stack"])
+        self.assertTrue(alert["stack"].endswith("test_blocker.py:sync_blocking_io"))
+        # Must match independent live sampler frame format that reports inner line :95.
+        live_sampler_stack = "runners.py:run:128;test_blocker.py:sync_blocking_io:95"
         self.assertIn(alert["culprit"], live_sampler_stack)
 
         self.assert_valid_schema_json(alert)

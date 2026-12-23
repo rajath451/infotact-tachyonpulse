@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { select } from "d3-selection";
+import flamegraph from "d3-flame-graph";
 import { useFlameState } from "../state/flameStore.jsx";
 
 function buildFlameTree(aggregates = []) {
@@ -49,22 +51,54 @@ function buildFlameTree(aggregates = []) {
   return finalize(root);
 }
 
+function destroyChartInstance(chartRef, containerRef) {
+  const chart = chartRef.current;
+  chartRef.current = null;
+
+  if (chart && typeof chart.destroy === "function") {
+    try {
+      chart.destroy();
+    } catch {
+      // Ignore teardown errors if the SVG was already detached.
+    }
+  }
+
+  if (containerRef.current) {
+    containerRef.current.replaceChildren();
+  }
+}
+
 export default function LiveFlame({
   intervalMs = 2000,
   onSelectFrame,
-  maxRows = 12,
+  height = 280,
+  maxRows = 8,
 }) {
   const { aggregates, status, lastSeq, lastPid, lastUpdatedAt } = useFlameState();
   const [throttledAggregates, setThrottledAggregates] = useState(aggregates);
+  const [chartError, setChartError] = useState(null);
+
   const lastRenderAtRef = useRef(0);
   const pendingTimerRef = useRef(null);
+  const errorTimerRef = useRef(null);
+  const chartErrorRef = useRef(null);
+  const containerRef = useRef(null);
+  const chartRef = useRef(null);
+  const onSelectFrameRef = useRef(onSelectFrame);
 
+  useEffect(() => {
+    onSelectFrameRef.current = onSelectFrame;
+  }, [onSelectFrame]);
+
+  // Throttle incoming WebSocket aggregate updates to the 2s cadence.
   useEffect(() => {
     const now = Date.now();
     const elapsed = now - lastRenderAtRef.current;
 
     const applyUpdate = () => {
       lastRenderAtRef.current = Date.now();
+      chartErrorRef.current = null;
+      setChartError(null);
       setThrottledAggregates(aggregates);
     };
 
@@ -93,13 +127,87 @@ export default function LiveFlame({
   }, [aggregates, intervalMs]);
 
   const tree = useMemo(() => buildFlameTree(throttledAggregates), [throttledAggregates]);
+  const hasData =
+    Array.isArray(throttledAggregates) &&
+    throttledAggregates.length > 0 &&
+    tree.value > 0;
+
   const topStacks = useMemo(() => {
     const rows = Array.isArray(throttledAggregates) ? [...throttledAggregates] : [];
     rows.sort((a, b) => (Number(b?.value) || 0) - (Number(a?.value) || 0));
     return rows.slice(0, maxRows);
   }, [maxRows, throttledAggregates]);
 
-  const totalValue = tree.value || 1;
+  // Create, update, and safely destroy the d3-flame-graph instance.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !hasData) {
+      destroyChartInstance(chartRef, containerRef);
+      return;
+    }
+
+    const width = Math.max(
+      320,
+      container.clientWidth || container.getBoundingClientRect().width || 800
+    );
+
+    try {
+      chartErrorRef.current = null;
+      if (!chartRef.current) {
+        container.replaceChildren();
+
+        const chart = flamegraph()
+          .width(width)
+          .cellHeight(18)
+          .minFrameSize(1)
+          .transitionDuration(350)
+          .onClick((d) => {
+            const stackName = d?.data?.name;
+            if (!stackName) return;
+            onSelectFrameRef.current?.({
+              id: stackName,
+              stack: stackName,
+              value: d?.data?.value ?? 0,
+            });
+          });
+
+        chartRef.current = chart;
+        select(container).datum(tree).call(chart);
+      } else {
+        chartRef.current.width(width);
+        if (typeof chartRef.current.update === "function") {
+          chartRef.current.update(tree);
+        } else {
+          select(container).datum(tree).call(chartRef.current);
+        }
+      }
+    } catch (err) {
+      const message = err?.message || "Failed to render d3-flame-graph";
+      chartErrorRef.current = message;
+      destroyChartInstance(chartRef, containerRef);
+
+      if (errorTimerRef.current !== null) {
+        window.clearTimeout(errorTimerRef.current);
+      }
+      errorTimerRef.current = window.setTimeout(() => {
+        errorTimerRef.current = null;
+        if (chartErrorRef.current === message) {
+          setChartError(message);
+        }
+      }, 0);
+    }
+  }, [hasData, height, tree]);
+
+  // Guaranteed cleanup on unmount.
+  useEffect(() => {
+    return () => {
+      if (errorTimerRef.current !== null) {
+        window.clearTimeout(errorTimerRef.current);
+        errorTimerRef.current = null;
+      }
+      destroyChartInstance(chartRef, containerRef);
+    };
+  }, []);
 
   return (
     <section
@@ -136,7 +244,22 @@ export default function LiveFlame({
         </div>
       </div>
 
-      {topStacks.length === 0 ? (
+      {chartError ? (
+        <div
+          style={{
+            padding: 16,
+            borderRadius: 8,
+            backgroundColor: "#fef2f2",
+            color: "#991b1b",
+            fontSize: 13,
+            marginBottom: 12,
+          }}
+        >
+          Flame graph render error: {chartError}
+        </div>
+      ) : null}
+
+      {!hasData ? (
         <div
           style={{
             padding: 24,
@@ -150,73 +273,51 @@ export default function LiveFlame({
           Waiting for live profile frames from <code>/ws/profile</code>...
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div
+          ref={containerRef}
+          style={{
+            width: "100%",
+            minHeight: height,
+            overflowX: "auto",
+          }}
+        />
+      )}
+
+      {topStacks.length > 0 ? (
+        <div
+          style={{
+            marginTop: 12,
+            display: "flex",
+            flexWrap: "wrap",
+            gap: 6,
+            fontSize: 12,
+            color: "#475569",
+          }}
+        >
           {topStacks.map((item, idx) => {
-            const val = Number(item?.value) || 0;
-            const pct = Math.max(2, Math.min(100, (val / totalValue) * 100));
             const label =
               typeof item?.stack === "string" ? item.stack : item?.id || `frame-${idx}`;
-
             return (
               <button
                 key={item?.id ?? `${label}-${idx}`}
                 type="button"
-                onClick={() => onSelectFrame?.(item)}
+                onClick={() => onSelectFrameRef.current?.(item)}
                 style={{
-                  position: "relative",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  width: "100%",
-                  padding: "8px 12px",
-                  border: "1px solid #fed7aa",
+                  padding: "4px 8px",
                   borderRadius: 6,
-                  background: "#fff7ed",
+                  border: "1px solid #fed7aa",
+                  backgroundColor: "#fff7ed",
+                  color: "#7c2d12",
                   cursor: "pointer",
-                  overflow: "hidden",
-                  textAlign: "left",
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                 }}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    position: "absolute",
-                    inset: "0 auto 0 0",
-                    width: `${pct}%`,
-                    backgroundColor: "rgba(249, 115, 22, 0.22)",
-                    transition: "width 300ms ease-out",
-                  }}
-                />
-                <span
-                  style={{
-                    position: "relative",
-                    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                    fontSize: 12,
-                    color: "#7c2d12",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    paddingRight: 12,
-                  }}
-                >
-                  {label}
-                </span>
-                <span
-                  style={{
-                    position: "relative",
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: "#9a3412",
-                    flexShrink: 0,
-                  }}
-                >
-                  {val}
-                </span>
+                {label.split(";").pop()} ({Number(item?.value) || 0})
               </button>
             );
           })}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

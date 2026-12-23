@@ -119,9 +119,7 @@ async def websocket_profile_endpoint(websocket: WebSocket) -> None:
     try:
         while True:
             await websocket.receive()
-    except WebSocketDisconnect:
-        pass
-    except RuntimeError:
+    except (WebSocketDisconnect, RuntimeError, OSError):
         pass
     finally:
         await profile_manager.disconnect(websocket)

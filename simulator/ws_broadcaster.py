@@ -97,20 +97,51 @@ class TelemetryBroadcaster:
         self._pending_external_lines.extend(cleaned)
         return len(cleaned)
 
+    async def notify_target_stopped(self, reason: str = "Target process stopped.") -> None:
+        """Emit a schema-valid stopped status message when a target process exits."""
+        session = self._session
+        if session is not None:
+            msg = session.window.build_status_message(status="stopped", message=reason)
+        else:
+            from datetime import datetime, timezone
+
+            msg = {
+                "event": "status",
+                "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                "data": {"status": "stopped", "message": reason, "pid": self._pid},
+            }
+        for valid_msg in self._filter_valid([msg]):
+            await self._hub.broadcast_json(valid_msg)
+
     async def broadcast_once(self) -> int:
         """Capture one asyncio snapshot, ingest Track A lines, flush, and broadcast."""
         session = self._session
         if session is None:
             return 0
 
-        if self._pending_external_lines:
-            lines = self._pending_external_lines
-            self._pending_external_lines = []
-            await asyncio.to_thread(session.ingest_folded_lines, lines)
+        try:
+            if self._pending_external_lines:
+                lines = self._pending_external_lines
+                self._pending_external_lines = []
+                await asyncio.to_thread(session.ingest_folded_lines, lines)
 
-        loop = asyncio.get_running_loop()
-        session.capture_async_snapshot(loop=loop)
-        flushed = session.flush_window(include_status=True, status="running")
+            loop = asyncio.get_running_loop()
+            session.capture_async_snapshot(loop=loop)
+            flushed = session.flush_window(include_status=True, status="running")
+        except ProcessLookupError as exc:
+            logger.warning("Target process stopped during broadcast tick: %s", exc)
+            await self.notify_target_stopped(f"Target process stopped: {exc}")
+            return 0
+        except Exception as exc:  # noqa: BLE001 - keep 2s loop resilient
+            logger.warning("Broadcaster tick error (recovered): %s", exc)
+            err_msg = session.window.build_status_message(
+                status="error",
+                message=f"Telemetry tick error: {exc}",
+            )
+            for valid_msg in self._filter_valid([err_msg]):
+                await self._hub.broadcast_json(valid_msg)
+            return 0
+
         valid_messages = self._filter_valid(flushed.get("messages", []))
 
         sent = 0

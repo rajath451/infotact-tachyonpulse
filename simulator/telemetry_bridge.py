@@ -128,15 +128,23 @@ class LiveTelemetryBridge:
             return
 
         async with self._tick_lock:
-            if self._enable_async_snapshots:
-                loop = asyncio.get_running_loop()
-                session.capture_async_snapshot(loop=loop)
+            try:
+                if self._enable_async_snapshots:
+                    loop = asyncio.get_running_loop()
+                    session.capture_async_snapshot(loop=loop)
 
-            if self._pending_external_lines:
-                lines = self._pending_external_lines
-                self._pending_external_lines = []
-                # Offload large external folded-line parsing to a worker thread.
-                await asyncio.to_thread(session.ingest_folded_lines, lines)
+                if self._pending_external_lines:
+                    lines = self._pending_external_lines
+                    self._pending_external_lines = []
+                    # Offload large external folded-line parsing to a worker thread.
+                    await asyncio.to_thread(session.ingest_folded_lines, lines)
+            except ProcessLookupError as exc:
+                logger.warning("Target process stopped during live tick: %s", exc)
+                stopped_msg = session.window.build_status_message(
+                    status="stopped",
+                    message=f"Target process stopped: {exc}",
+                )
+                await self._on_batch([stopped_msg])
 
     async def _on_batch(self, messages: list[dict[str, Any]]) -> None:
         """Validate and broadcast a batch of telemetry messages to all live clients."""

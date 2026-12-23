@@ -4,8 +4,11 @@ import AlertPanel from "./components/AlertPanel";
 import FlameControls from "./components/FlameControls";
 import ViewTabs from "./components/ViewTabs";
 import AsyncFlame from "./components/AsyncFlame";
+import LiveFlame from "./components/LiveFlame";
+import ConnectionBadge from "./components/ConnectionBadge";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
+import { useWebSocket } from "./hooks/useWebSocket";
 import { hasMatchingFrame } from "./utils/telemetrySchema";
 import { FlameStoreProvider, useFlameActions, useFlameState } from "./state/flameStore.jsx";
 
@@ -24,12 +27,25 @@ function DashboardShell() {
   const [mode, setMode] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [stackView, setStackView] = useState("async");
+  const [showLiveStream, setShowLiveStream] = useState(true);
   const [selectedAlertState, setSelectedAlertState] = useState(null);
   const flameGraphRef = useRef(null);
 
   const telemetry = useTelemetry();
   const { hydrateTelemetry, setUseMock } = useFlameActions();
   const { pid, aggregates, alerts, status, useMock } = useFlameState();
+
+  const {
+    connectionState,
+    retryCount,
+    lastError,
+    connect,
+    disconnect,
+  } = useWebSocket({
+    enabled: !useMock,
+    baseDelayMs: 1000,
+    maxDelayMs: 15000,
+  });
 
   const {
     pid: telemetryPid,
@@ -41,6 +57,7 @@ function DashboardShell() {
   } = telemetry;
 
   useEffect(() => {
+    if (!telemetryUseMock) return;
     hydrateTelemetry({
       pid: telemetryPid,
       aggregates: telemetryAggregates,
@@ -96,6 +113,11 @@ function DashboardShell() {
     setSelectedAlertState(null);
   };
 
+  const handleSelectLiveFrame = (item) => {
+    if (!item?.stack) return;
+    setSearchQuery(String(item.stack).split(";").pop() ?? "");
+  };
+
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: 24, fontFamily: "system-ui, sans-serif" }}>
       <div style={{ marginBottom: 18 }}>
@@ -103,8 +125,45 @@ function DashboardShell() {
           pid={pid ?? "N/A"}
           mode={mode}
           source={useMock ? "mock" : "live"}
-          status={status}
+          status={useMock ? status : connectionState}
         />
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            marginTop: 10,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <ConnectionBadge
+              status={useMock ? "idle" : connectionState}
+              retryCount={retryCount}
+            />
+            {!useMock && lastError ? (
+              <span style={{ fontSize: 12, color: "#991b1b" }}>{lastError}</span>
+            ) : null}
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {!useMock ? (
+              <button
+                type="button"
+                onClick={connectionState === "disconnected" ? connect : disconnect}
+              >
+                {connectionState === "disconnected" ? "Reconnect WS" : "Disconnect WS"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setShowLiveStream((prev) => !prev)}
+            >
+              {showLiveStream ? "Hide Live Stream" : "Show Live Stream"}
+            </button>
+          </div>
+        </div>
       </div>
 
       <FlameControls
@@ -114,9 +173,23 @@ function DashboardShell() {
         onSearchChange={setSearchQuery}
         useMock={useMock}
         onToggleMock={handleToggleMock}
-        status={status}
+        status={useMock ? status : connectionState}
         onResetZoom={handleResetZoom}
       />
+
+      {showLiveStream && !useMock ? (
+        <div style={{ marginBottom: 18 }}>
+          <ErrorBoundary
+            label="Live WebSocket Flame Stream"
+            onReset={() => setShowLiveStream(true)}
+          >
+            <LiveFlame
+              intervalMs={2000}
+              onSelectFrame={handleSelectLiveFrame}
+            />
+          </ErrorBoundary>
+        </div>
+      ) : null}
 
       <ErrorBoundary
         label="Event-Loop Blocker Alerts"
@@ -148,7 +221,7 @@ function DashboardShell() {
       >
         <AsyncFlame
           ref={flameGraphRef}
-          aggregates={aggregates}
+          aggregates={visibleAggregates}
           mode={mode}
           stackView={stackView}
           searchQuery={searchQuery}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useFlameActions } from "../state/flameStore.jsx";
+import { useFlameActions } from "../state/flameStoreContext.js";
 
 const DEFAULT_WS_URL =
   import.meta.env?.VITE_WS_PROFILE_URL || "ws://127.0.0.1:8000/ws/profile";

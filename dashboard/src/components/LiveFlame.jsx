@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { select } from "d3-selection";
 import flamegraph from "d3-flame-graph";
-import { useFlameState } from "../state/flameStore.jsx";
+import { useFlameState } from "../state/flameStoreContext.js";
+
+const RESIZE_THRESHOLD_PX = 16;
+const RESIZE_DEBOUNCE_MS = 120;
 
 function buildFlameTree(aggregates = []) {
   const root = { name: "root", value: 0, children: new Map() };
@@ -51,7 +54,7 @@ function buildFlameTree(aggregates = []) {
   return finalize(root);
 }
 
-function destroyChartInstance(chartRef, containerRef) {
+function destroyChartInstance(chartRef, chartHostRef) {
   const chart = chartRef.current;
   chartRef.current = null;
 
@@ -63,8 +66,8 @@ function destroyChartInstance(chartRef, containerRef) {
     }
   }
 
-  if (containerRef.current) {
-    containerRef.current.replaceChildren();
+  if (chartHostRef.current) {
+    chartHostRef.current.replaceChildren();
   }
 }
 
@@ -77,18 +80,84 @@ export default function LiveFlame({
   const { aggregates, status, lastSeq, lastPid, lastUpdatedAt } = useFlameState();
   const [throttledAggregates, setThrottledAggregates] = useState(aggregates);
   const [chartError, setChartError] = useState(null);
+  const [chartWidth, setChartWidth] = useState(800);
 
   const lastRenderAtRef = useRef(0);
   const pendingTimerRef = useRef(null);
   const errorTimerRef = useRef(null);
   const chartErrorRef = useRef(null);
   const containerRef = useRef(null);
+  const chartHostRef = useRef(null);
   const chartRef = useRef(null);
+  const committedWidthRef = useRef(0);
+  const resizeTimerRef = useRef(null);
+  const resizeRafRef = useRef(null);
   const onSelectFrameRef = useRef(onSelectFrame);
 
   useEffect(() => {
     onSelectFrameRef.current = onSelectFrame;
   }, [onSelectFrame]);
+
+  // Observe container width with quantization + rAF debounce to avoid per-pixel rebuilds.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+
+    const commitWidth = (rawWidth) => {
+      const rounded = Math.max(320, Math.round(rawWidth));
+      const delta = Math.abs(rounded - committedWidthRef.current);
+      if (committedWidthRef.current !== 0 && delta < RESIZE_THRESHOLD_PX) {
+        return;
+      }
+      committedWidthRef.current = rounded;
+      setChartWidth(rounded);
+    };
+
+    const initialWidth =
+      el.clientWidth || el.getBoundingClientRect?.().width || 800;
+    commitWidth(initialWidth);
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+
+      const measured =
+        entry.contentBoxSize?.[0]?.inlineSize ??
+        entry.contentRect?.width ??
+        el.clientWidth ??
+        0;
+      if (!measured) return;
+
+      if (resizeTimerRef.current !== null) {
+        window.clearTimeout(resizeTimerRef.current);
+      }
+
+      resizeTimerRef.current = window.setTimeout(() => {
+        resizeTimerRef.current = null;
+        if (resizeRafRef.current !== null) {
+          window.cancelAnimationFrame(resizeRafRef.current);
+        }
+        resizeRafRef.current = window.requestAnimationFrame(() => {
+          resizeRafRef.current = null;
+          commitWidth(measured);
+        });
+      }, RESIZE_DEBOUNCE_MS);
+    });
+
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+      if (resizeTimerRef.current !== null) {
+        window.clearTimeout(resizeTimerRef.current);
+        resizeTimerRef.current = null;
+      }
+      if (resizeRafRef.current !== null) {
+        window.cancelAnimationFrame(resizeRafRef.current);
+        resizeRafRef.current = null;
+      }
+    };
+  }, []);
 
   // Throttle incoming WebSocket aggregate updates to the 2s cadence.
   useEffect(() => {
@@ -140,24 +209,19 @@ export default function LiveFlame({
 
   // Create, update, and safely destroy the d3-flame-graph instance.
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container || !hasData) {
-      destroyChartInstance(chartRef, containerRef);
+    const host = chartHostRef.current;
+    if (!host || !hasData) {
+      destroyChartInstance(chartRef, chartHostRef);
       return;
     }
-
-    const width = Math.max(
-      320,
-      container.clientWidth || container.getBoundingClientRect().width || 800
-    );
 
     try {
       chartErrorRef.current = null;
       if (!chartRef.current) {
-        container.replaceChildren();
+        host.replaceChildren();
 
         const chart = flamegraph()
-          .width(width)
+          .width(chartWidth)
           .cellHeight(18)
           .minFrameSize(1)
           .transitionDuration(350)
@@ -172,19 +236,19 @@ export default function LiveFlame({
           });
 
         chartRef.current = chart;
-        select(container).datum(tree).call(chart);
+        select(host).datum(tree).call(chart);
       } else {
-        chartRef.current.width(width);
+        chartRef.current.width(chartWidth);
         if (typeof chartRef.current.update === "function") {
           chartRef.current.update(tree);
         } else {
-          select(container).datum(tree).call(chartRef.current);
+          select(host).datum(tree).call(chartRef.current);
         }
       }
     } catch (err) {
       const message = err?.message || "Failed to render d3-flame-graph";
       chartErrorRef.current = message;
-      destroyChartInstance(chartRef, containerRef);
+      destroyChartInstance(chartRef, chartHostRef);
 
       if (errorTimerRef.current !== null) {
         window.clearTimeout(errorTimerRef.current);
@@ -196,7 +260,7 @@ export default function LiveFlame({
         }
       }, 0);
     }
-  }, [hasData, height, tree]);
+  }, [chartWidth, hasData, height, tree]);
 
   // Guaranteed cleanup on unmount.
   useEffect(() => {
@@ -205,7 +269,7 @@ export default function LiveFlame({
         window.clearTimeout(errorTimerRef.current);
         errorTimerRef.current = null;
       }
-      destroyChartInstance(chartRef, containerRef);
+      destroyChartInstance(chartRef, chartHostRef);
     };
   }, []);
 
@@ -259,29 +323,31 @@ export default function LiveFlame({
         </div>
       ) : null}
 
-      {!hasData ? (
-        <div
-          style={{
-            padding: 24,
-            textAlign: "center",
-            color: "#64748b",
-            backgroundColor: "#f8fafc",
-            borderRadius: 8,
-            fontSize: 13,
-          }}
-        >
-          Waiting for live profile frames from <code>/ws/profile</code>...
-        </div>
-      ) : (
-        <div
-          ref={containerRef}
-          style={{
-            width: "100%",
-            minHeight: height,
-            overflowX: "auto",
-          }}
-        />
-      )}
+      <div
+        ref={containerRef}
+        style={{
+          width: "100%",
+          minHeight: height,
+          overflowX: "auto",
+        }}
+      >
+        {!hasData ? (
+          <div
+            style={{
+              padding: 24,
+              textAlign: "center",
+              color: "#64748b",
+              backgroundColor: "#f8fafc",
+              borderRadius: 8,
+              fontSize: 13,
+            }}
+          >
+            Waiting for live profile frames from <code>/ws/profile</code>...
+          </div>
+        ) : (
+          <div ref={chartHostRef} style={{ width: "100%" }} />
+        )}
+      </div>
 
       {topStacks.length > 0 ? (
         <div

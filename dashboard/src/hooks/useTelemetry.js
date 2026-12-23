@@ -1,143 +1,182 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import flameData from "../mocks/flameData.json";
-import week2Capture from "../mocks/week2_capture.json";
-import {
-  normalizeAggregate,
-  normalizeAlert,
-  validateAndNormalizeTelemetry,
-} from "../utils/telemetrySchema";
 
-const DEFAULT_WS_URL = import.meta.env.VITE_WS_URL || "ws://127.0.0.1:8000/ws/stream";
+const DEFAULT_POLL_INTERVAL_MS = 3000;
+const ENV_POLLING_ENABLED =
+  import.meta.env.VITE_ENABLE_TELEMETRY_POLLING === "true";
 
-function buildNormalizedSnapshot(captureData, fallbackData) {
-  const captureResult = validateAndNormalizeTelemetry(captureData, "week2_capture.json");
-  const fallbackResult = validateAndNormalizeTelemetry(fallbackData, "flameData.json");
-
-  if (import.meta.env.DEV) {
-    if (captureResult.issues.length > 0) {
-      console.warn("[useTelemetry] week2_capture.json schema issues:", captureResult.issues);
-    }
-    if (fallbackResult.issues.length > 0) {
-      console.warn("[useTelemetry] flameData.json schema issues:", fallbackResult.issues);
-    }
-  }
-
-  const hasCaptureAggregates = captureResult.aggregates.length > 0;
-  const hasCaptureAlerts = captureResult.alerts.length > 0;
+function normalizeTelemetryPayload(payload) {
+  const data = payload?.data ?? payload ?? {};
+  const metadata = data.metadata ?? {};
 
   return {
-    pid: captureResult.pid ?? fallbackResult.pid ?? null,
-    aggregates: hasCaptureAggregates ? captureResult.aggregates : fallbackResult.aggregates,
-    alerts: hasCaptureAlerts ? captureResult.alerts : fallbackResult.alerts,
-    schemaIssues: [...captureResult.issues, ...fallbackResult.issues],
+    pid: data.pid ?? metadata.pid ?? flameData.metadata?.pid ?? null,
+    aggregates: Array.isArray(data.stack_aggregates)
+      ? data.stack_aggregates
+      : Array.isArray(data.aggregates)
+        ? data.aggregates
+        : [],
+    alerts: Array.isArray(data.alerts) ? data.alerts : [],
+    status: data.status ?? "ready",
   };
 }
 
-export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
-  const snapshot = useMemo(
-    () => buildNormalizedSnapshot(week2Capture, flameData),
-    []
+export function useTelemetry({
+  endpoint = "/api/telemetry",
+  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+  initialUseMock = true,
+  enablePolling = ENV_POLLING_ENABLED,
+} = {}) {
+  const [useMock, setUseMock] = useState(initialUseMock);
+  const [state, setState] = useState(() => ({
+    pid: flameData.metadata?.pid ?? null,
+    aggregates: flameData.stack_aggregates ?? [],
+    alerts: flameData.alerts ?? [],
+    status: initialUseMock ? "mock" : "idle",
+  }));
+
+  const activeControllerRef = useRef(null);
+  const timerRef = useRef(null);
+
+  const clearPolling = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (activeControllerRef.current) {
+      activeControllerRef.current.abort();
+      activeControllerRef.current = null;
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (!useMock || !enablePolling || !endpoint) return;
+
+    if (activeControllerRef.current) {
+      activeControllerRef.current.abort();
+    }
+
+    const controller = new AbortController();
+    activeControllerRef.current = controller;
+
+    try {
+      const response = await fetch(endpoint, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error(`Telemetry HTTP ${response.status}`);
+      }
+      const json = await response.json();
+      if (controller.signal.aborted) return;
+
+      const normalized = normalizeTelemetryPayload(json);
+      setState((prev) => ({ ...prev, ...normalized }));
+    } catch (err) {
+      if (err?.name === "AbortError" || controller.signal.aborted) return;
+      setState((prev) => ({ ...prev, status: "error" }));
+    } finally {
+      if (activeControllerRef.current === controller) {
+        activeControllerRef.current = null;
+      }
+    }
+  }, [useMock, enablePolling, endpoint]);
+
+  const updateUseMock = useCallback(
+    (nextUseMock) => {
+      const normalizedNext = Boolean(nextUseMock);
+      if (!normalizedNext) {
+        clearPolling();
+      }
+      setUseMock(normalizedNext);
+      setState((prev) => ({
+        ...prev,
+        ...(normalizedNext
+          ? {
+              pid: flameData.metadata?.pid ?? prev.pid,
+              aggregates: flameData.stack_aggregates ?? prev.aggregates,
+              alerts: flameData.alerts ?? prev.alerts,
+              status: "mock",
+            }
+          : {
+              status: "paused",
+            }),
+      }));
+    },
+    [clearPolling]
   );
 
-  const [useMock, setUseMock] = useState(true);
-  const [liveStatus, setLiveStatus] = useState("connecting");
-  const [livePid, setLivePid] = useState(snapshot.pid);
-  const [liveAggregates, setLiveAggregates] = useState([]);
-  const [liveAlerts, setLiveAlerts] = useState([]);
-  const wsRef = useRef(null);
-
   useEffect(() => {
-    if (useMock) {
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
-      return;
+    if (!useMock || !enablePolling || !endpoint) {
+      clearPolling();
+      return undefined;
     }
 
-    const socket = new WebSocket(wsUrl);
-    wsRef.current = socket;
+    let cancelled = false;
+    let currentController = null;
 
-    socket.onopen = () => {
-      setLiveStatus("connected");
-      setLivePid(snapshot.pid);
-      setLiveAggregates([]);
-      setLiveAlerts([]);
-    };
+    const runPollCycle = async () => {
+      if (cancelled) return;
 
-    socket.onmessage = (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-        const eventType = msg.event ?? msg.type;
-        const body = msg.data ?? msg.payload;
-
-        if (!body) return;
-
-        if (eventType === "stack_update") {
-          const rawAggregates = Array.isArray(body)
-            ? body
-            : Array.isArray(body.stack_aggregates)
-              ? body.stack_aggregates
-              : Array.isArray(body.aggregates)
-                ? body.aggregates
-                : [body];
-
-          const normalized = rawAggregates
-            .map((item, idx) => normalizeAggregate(item, idx))
-            .filter((item) => item.stack.length > 0 && item.count > 0);
-
-          if (normalized.length > 0) {
-            setLiveAggregates((prev) => [...prev, ...normalized].slice(-200));
-          }
-
-          const nextPid = !Array.isArray(body)
-            ? body.pid ?? body.metadata?.pid
-            : undefined;
-          if (nextPid !== undefined && nextPid !== null) {
-            setLivePid(nextPid);
-          }
-        } else if (eventType === "blocker_alert") {
-          const normalizedAlert = normalizeAlert(body, Date.now());
-          setLiveAlerts((prev) => [normalizedAlert, ...prev].slice(0, 50));
-        } else if (eventType === "status") {
-          const nextPid = body.pid ?? body.metadata?.pid;
-          if (nextPid !== undefined && nextPid !== null) {
-            setLivePid(nextPid);
-          }
-        }
-      } catch {
-        // Ignore malformed WebSocket frames
+      if (currentController) {
+        currentController.abort();
       }
+      const controller = new AbortController();
+      currentController = controller;
+      activeControllerRef.current = controller;
+
+      try {
+        const response = await fetch(endpoint, {
+          signal: controller.signal,
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) {
+          throw new Error(`Telemetry HTTP ${response.status}`);
+        }
+        const json = await response.json();
+        if (cancelled || controller.signal.aborted) return;
+
+        const normalized = normalizeTelemetryPayload(json);
+        setState((prev) => ({ ...prev, ...normalized }));
+      } catch (err) {
+        if (cancelled || err?.name === "AbortError" || controller.signal.aborted) {
+          return;
+        }
+        setState((prev) => ({ ...prev, status: "error" }));
+      } finally {
+        if (activeControllerRef.current === controller) {
+          activeControllerRef.current = null;
+        }
+      }
+
+      if (cancelled) return;
+      timerRef.current = window.setTimeout(() => {
+        void runPollCycle();
+      }, pollIntervalMs);
     };
 
-    socket.onerror = () => {
-      setLiveStatus("disconnected");
-    };
-
-    socket.onclose = () => {
-      setLiveStatus("disconnected");
-    };
+    timerRef.current = window.setTimeout(() => {
+      void runPollCycle();
+    }, 0);
 
     return () => {
-      socket.close();
-      wsRef.current = null;
+      cancelled = true;
+      if (currentController) {
+        currentController.abort();
+      }
+      clearPolling();
     };
-  }, [useMock, wsUrl, snapshot.pid]);
-
-  const handleToggleMock = (nextUseMock) => {
-    if (!nextUseMock) {
-      setLiveStatus("connecting");
-    }
-    setUseMock(nextUseMock);
-  };
+  }, [useMock, enablePolling, endpoint, pollIntervalMs, clearPolling]);
 
   return {
-    pid: useMock ? snapshot.pid : livePid,
-    aggregates: useMock ? snapshot.aggregates : liveAggregates,
-    alerts: useMock ? snapshot.alerts : liveAlerts,
-    status: useMock ? "mock" : liveStatus,
+    pid: state.pid,
+    aggregates: state.aggregates,
+    alerts: state.alerts,
+    status: state.status,
     useMock,
-    setUseMock: handleToggleMock,
-    schemaIssues: snapshot.schemaIssues,
+    setUseMock: updateUseMock,
+    refresh,
   };
 }
+
+export default useTelemetry;

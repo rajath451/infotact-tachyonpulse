@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Header from "./components/Header";
 import LiveAlerts from "./components/LiveAlerts";
+import DiffToggle from "./components/DiffToggle";
 import FlameControls from "./components/FlameControls";
 import ViewTabs from "./components/ViewTabs";
 import AsyncFlame from "./components/AsyncFlame";
@@ -29,6 +30,7 @@ function DashboardShell() {
   const [searchQuery, setSearchQuery] = useState("");
   const [stackView, setStackView] = useState("async");
   const [showLiveStream, setShowLiveStream] = useState(true);
+  const [diffEnabled, setDiffEnabled] = useState(false);
   const [selectedAlertState, setSelectedAlertState] = useState(null);
   const flameGraphRef = useRef(null);
 
@@ -223,6 +225,13 @@ function DashboardShell() {
           onClearHighlight={() => setSelectedAlertState(null)}
         />
       </ErrorBoundary>
+
+      <DiffToggle
+        diffEnabled={diffEnabled}
+        onToggleDiff={setDiffEnabled}
+        aggregates={visibleAggregates}
+        onSelectFrame={handleSelectLiveFrame}
+      />
 
       <ViewTabs
         activeView={stackView}

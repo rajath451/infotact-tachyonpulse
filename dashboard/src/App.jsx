@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Header from "./components/Header";
-import AlertPanel from "./components/AlertPanel";
+import LiveAlerts from "./components/LiveAlerts";
 import FlameControls from "./components/FlameControls";
 import ViewTabs from "./components/ViewTabs";
 import AsyncFlame from "./components/AsyncFlame";
@@ -104,9 +104,24 @@ function DashboardShell() {
 
   const selectedAlert = selectedAlertState?.alert ?? null;
 
+  const validSelectedAlertIndex = useMemo(() => {
+    const idx = selectedAlertState?.index;
+    if (idx == null || !Array.isArray(alerts) || alerts.length === 0) {
+      return null;
+    }
+    if (idx >= 0 && idx < alerts.length && alerts[idx] === selectedAlert) {
+      return idx;
+    }
+    const matchedIdx = selectedAlert ? alerts.indexOf(selectedAlert) : -1;
+    return matchedIdx >= 0 ? matchedIdx : null;
+  }, [alerts, selectedAlert, selectedAlertState?.index]);
+
+  const effectiveSelectedAlert =
+    validSelectedAlertIndex != null ? alerts[validSelectedAlertIndex] : null;
+
   const hasFrameMatch = useMemo(
-    () => hasMatchingFrame(selectedAlert, visibleAggregates),
-    [selectedAlert, visibleAggregates]
+    () => hasMatchingFrame(effectiveSelectedAlert, visibleAggregates),
+    [effectiveSelectedAlert, visibleAggregates]
   );
 
   const handleResetZoom = () => {
@@ -196,10 +211,13 @@ function DashboardShell() {
         label="Event-Loop Blocker Alerts"
         onReset={() => setSelectedAlertState(null)}
       >
-        <AlertPanel
-          alerts={alerts}
-          selectedAlertIndex={selectedAlertState?.index ?? null}
-          selectedAlert={selectedAlert}
+        <LiveAlerts
+          source={useMock ? "mock" : "live"}
+          connectionState={connectionState}
+          retryCount={retryCount}
+          lastError={lastError}
+          selectedAlertIndex={validSelectedAlertIndex}
+          selectedAlert={effectiveSelectedAlert}
           hasFrameMatch={hasFrameMatch}
           onSelectAlert={setSelectedAlertState}
           onClearHighlight={() => setSelectedAlertState(null)}
@@ -227,7 +245,7 @@ function DashboardShell() {
           stackView={stackView}
           searchQuery={searchQuery}
           pid={pid}
-          selectedAlert={selectedAlert}
+          selectedAlert={effectiveSelectedAlert}
           onClearAlert={() => setSelectedAlertState(null)}
         />
       </ErrorBoundary>

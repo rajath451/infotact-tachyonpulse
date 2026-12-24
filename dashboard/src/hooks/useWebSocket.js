@@ -19,6 +19,31 @@ function normalizeMessage(rawData) {
   }
 }
 
+function inferViewType(stack) {
+  const stackStr = String(stack ?? "");
+  if (/\bThread-|MainThread|threading\.Thread|ThreadPoolExecutor\b/i.test(stackStr)) {
+    return "thread";
+  }
+  return "async";
+}
+
+function normalizeStackAggregate(payload, fallbackTimestamp) {
+  const sampleCount = Number(payload?.sample_count ?? payload?.count ?? 0);
+  const percentage = Number(payload?.percentage ?? 0);
+  const value = Number(payload?.value ?? (sampleCount > 0 ? sampleCount : percentage));
+
+  return {
+    pid: payload?.pid,
+    mode: payload?.mode ?? "all",
+    stack: payload?.stack ?? "",
+    sample_count: Number.isFinite(sampleCount) ? sampleCount : 0,
+    percentage: Number.isFinite(percentage) ? percentage : 0,
+    value: Number.isFinite(value) ? value : 0,
+    timestamp: payload?.timestamp ?? fallbackTimestamp ?? Date.now(),
+    view_type: payload?.view_type ?? inferViewType(payload?.stack),
+  };
+}
+
 export function useWebSocket({
   url = DEFAULT_WS_URL,
   enabled = true,
@@ -68,15 +93,65 @@ export function useWebSocket({
     (msg) => {
       if (!msg || typeof msg !== "object") return;
 
-      if (msg.type === "ping" || msg.type === "pong") return;
+      const eventName = msg.event ?? msg.type;
+      const envelopeData =
+        msg.data && typeof msg.data === "object" ? msg.data : null;
 
-      if (msg.type === "alert" || msg.alert) {
-        receiveAlert(msg.alert ?? msg.payload ?? msg);
+      if (eventName === "ping" || eventName === "pong") return;
+
+      // Backend envelope: { event: "status", timestamp, data: { ... } }
+      if (eventName === "status") {
+        if (Array.isArray(envelopeData?.aggregates)) {
+          receiveFrame({
+            pid: envelopeData.pid ?? msg.pid,
+            seq: envelopeData.seq ?? msg.seq,
+            timestamp: envelopeData.timestamp ?? msg.timestamp ?? Date.now(),
+            aggregates: envelopeData.aggregates.map((item) =>
+              normalizeStackAggregate(item, msg.timestamp)
+            ),
+            alerts: Array.isArray(envelopeData.alerts)
+              ? envelopeData.alerts
+              : undefined,
+          });
+        }
+        return;
+      }
+
+      // Backend envelope: { event: "stack_update", data: { type: "stack_aggregate", ... } }
+      if (
+        eventName === "stack_update" ||
+        envelopeData?.type === "stack_aggregate"
+      ) {
+        const payload = envelopeData ?? msg;
+        const normalized = normalizeStackAggregate(payload, msg.timestamp);
+        patchAggregates({
+          entries: [normalized],
+          mode: "merge",
+          pid: normalized.pid,
+          seq: payload.seq ?? msg.seq,
+          timestamp: normalized.timestamp,
+        });
+        return;
+      }
+
+      // Backend envelope: { event: "blocker_alert" | "alert", data: { ... } }
+      if (
+        eventName === "blocker_alert" ||
+        eventName === "alert" ||
+        msg.alert
+      ) {
+        receiveAlert(msg.alert ?? envelopeData ?? msg.payload ?? msg);
+        if (!envelopeData?.aggregates && !Array.isArray(msg.aggregates)) {
+          return;
+        }
       }
 
       if (msg.type === "patch" || msg.type === "aggregates_patch") {
+        const rawEntries = msg.entries ?? msg.aggregates ?? [];
         patchAggregates({
-          entries: msg.entries ?? msg.aggregates ?? [],
+          entries: rawEntries.map((item) =>
+            normalizeStackAggregate(item, msg.timestamp)
+          ),
           mode: msg.mode ?? "merge",
           pid: msg.pid,
           seq: msg.seq,
@@ -94,7 +169,9 @@ export function useWebSocket({
           pid: msg.pid,
           seq: msg.seq,
           timestamp: msg.timestamp ?? Date.now(),
-          aggregates: msg.aggregates ?? [],
+          aggregates: (msg.aggregates ?? []).map((item) =>
+            normalizeStackAggregate(item, msg.timestamp)
+          ),
           alerts: Array.isArray(msg.alerts) ? msg.alerts : undefined,
         });
       }

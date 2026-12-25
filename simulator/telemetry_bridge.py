@@ -83,6 +83,7 @@ class LiveTelemetryBridge:
         self._session: ProfilerSession | None = None
         self._streamer: TelemetryStreamer | None = None
         self._pending_external_lines: list[str] = []
+        self._broadcasters: list[Any] = []
         self._validator = _load_schema_validator()
 
         self.rejected_messages = 0
@@ -127,15 +128,23 @@ class LiveTelemetryBridge:
             return
 
         async with self._tick_lock:
-            if self._enable_async_snapshots:
-                loop = asyncio.get_running_loop()
-                session.capture_async_snapshot(loop=loop)
+            try:
+                if self._enable_async_snapshots:
+                    loop = asyncio.get_running_loop()
+                    session.capture_async_snapshot(loop=loop)
 
-            if self._pending_external_lines:
-                lines = self._pending_external_lines
-                self._pending_external_lines = []
-                # Offload large external folded-line parsing to a worker thread.
-                await asyncio.to_thread(session.ingest_folded_lines, lines)
+                if self._pending_external_lines:
+                    lines = self._pending_external_lines
+                    self._pending_external_lines = []
+                    # Offload large external folded-line parsing to a worker thread.
+                    await asyncio.to_thread(session.ingest_folded_lines, lines)
+            except ProcessLookupError as exc:
+                logger.warning("Target process stopped during live tick: %s", exc)
+                stopped_msg = session.window.build_status_message(
+                    status="stopped",
+                    message=f"Target process stopped: {exc}",
+                )
+                await self._on_batch([stopped_msg])
 
     async def _on_batch(self, messages: list[dict[str, Any]]) -> None:
         """Validate and broadcast a batch of telemetry messages to all live clients."""
@@ -146,11 +155,19 @@ class LiveTelemetryBridge:
         for msg in valid_messages:
             await self.broadcast_json(msg)
 
+    def register_broadcaster(self, broadcaster: Any) -> None:
+        """Register a downstream TelemetryBroadcaster to receive ingested Track A lines."""
+        if broadcaster not in self._broadcasters:
+            self._broadcasters.append(broadcaster)
+
     async def ingest_external_lines(self, lines: list[str]) -> int:
         """Queue folded-stack lines from an external PID/thread sampler for streaming."""
         cleaned = [line.strip() for line in lines if line and line.strip()]
         if not cleaned:
             return 0
+
+        for broadcaster in self._broadcasters:
+            await broadcaster.ingest_folded_lines(cleaned)
 
         async with self._lifecycle_lock:
             session = self._session

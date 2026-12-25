@@ -13,6 +13,7 @@ import { useWebSocket } from "./hooks/useWebSocket";
 import { hasMatchingFrame } from "./utils/telemetrySchema";
 import { FlameStoreProvider } from "./state/flameStore.jsx";
 import { useFlameActions, useFlameState } from "./state/flameStoreContext.js";
+import "./styles/flame.css";
 
 function inferStackView(entry) {
   if (entry?.view_type === "async" || entry?.view_type === "thread") {

@@ -119,6 +119,7 @@ const FlameGraph = forwardRef(function FlameGraph(
     const chart = flamegraph()
       .width(containerWidth)
       .cellHeight(22)
+      .inverted(true)
       .transitionDuration(250)
       .selfValue(false)
       .onClick((node) => {
@@ -263,7 +264,12 @@ const FlameGraph = forwardRef(function FlameGraph(
         <div
           ref={containerRef}
           onMouseLeave={() => setHoveredFrame(null)}
-          style={{ width: "100%", overflowX: "auto" }}
+          style={{
+            width: "100%",
+            maxHeight: 420,
+            overflowX: "auto",
+            overflowY: "auto",
+          }}
         />
       )}
     </section>

@@ -1,4 +1,4 @@
-﻿"""Serialize samples for streaming into the Rust aggregator."""
+"""Serialize samples for streaming into the Rust aggregator."""
 import json
 
 from sampler.formatter import KEY_COUNT, KEY_FRAMES, KEY_SAMPLES, KEY_STACK

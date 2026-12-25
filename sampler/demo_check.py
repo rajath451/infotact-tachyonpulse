@@ -1,4 +1,4 @@
-﻿"""Acceptance Gate 1 helper: confirm a blocking call shows up in live samples."""
+"""Acceptance Gate 1 helper: confirm a blocking call shows up in live samples."""
 import argparse
 import json
 

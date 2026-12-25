@@ -1,4 +1,4 @@
-﻿# TachyonPulse Sampler (Track A, Member 1)
+# TachyonPulse Sampler (Track A, Member 1)
 
 External sampler for live Python 3.15 processes. It attaches by PID using
 Tachyon (`profiling.sampling`) with no target code changes and no restart.

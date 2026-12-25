@@ -8,7 +8,8 @@ This package implements the **Rust/PyO3 folded-stack aggregation core** (`NFR-04
 
 | Module | Purpose |
 | :--- | :--- |
-| `src/counter.rs`, `src/lib.rs` | Compiled Rust/PyO3 crate (`tachyonpulse_aggregator`) for folded-stack parsing, `HashMap` aggregation, percentage calculation, blocker threshold evaluation, and Commit A vs B regression diffing |
+| `src/parser.rs`, `src/diff_engine.rs`, `src/bindings.rs`, `src/lib.rs`, `src/counter.rs` | Modular Rust/PyO3 crate (`tachyonpulse_aggregator`): lock-free folded-stack parsing & `HashMap` aggregation (`parser.rs`), normalized Commit A vs B differential flamegraph engine (`diff_engine.rs`), PyO3 Python bindings (`bindings.rs`), and compatibility facades (`lib.rs`, `counter.rs`) |
+| `python_api.py` | Week 3 Python wrapper API (`aggregate_stacks`, `diff_stacks`, `format_diff_report`, `benchmark_large_dataset`) dispatching to compiled Rust with clean Python fallback (`use_rust=False`) |
 | `snapshot_processor.py` | Python wrapper that dispatches folded-stack batches to compiled Rust when available (clean Python fallback otherwise) and builds `docs/schema.json` WebSocket envelopes |
 | `window_aggregator.py` | 2-second batching window flushing `stack_update`, `blocker_alert`, and `status` envelopes |
 | `performance_analyzer.py` | Percentile lag stats (`p50`/`p95`/`p99`), CPU/RAM `ResourceTracker`, and NFR-01 overhead calculation |
@@ -55,17 +56,44 @@ How overhead is minimized toward the **`< 2%` NFR-01 design target**:
 
 ---
 
-## 4. Build & Test Commands
+## 4. Week 3: Rust/PyO3 Regression Diff Engine (`FR-05`) & Benchmark Summary
+
+### How Normalized Tree Diffing Works
+- Raw sample counts cannot be compared directly when Commit A (baseline) and Commit B (target) have different total sample counts.
+- `diff_engine.rs` normalizes each stack's sample count to its percentage share (`pct = count / total_samples * 100`) and computes `delta_pct = target_pct - baseline_pct`:
+  - **`+%` (`regression`):** Function takes a higher percentage share in Commit B.
+  - **`-%` (`improvement`):** Function takes a lower percentage share in Commit B.
+  - **`unchanged`:** Share stays the same.
+
+### 100,000-Line Aggregation & Diff Benchmark (`aggregator.python_api`)
+Verified on Windows (`Python 3.15`, `maturin develop --release`, `Cargo.toml` release profile `opt-level = 3`, `lto = "thin"`, `codegen-units = 1`):
+
+| Metric (`100,000` lines, `5` rounds, `25` unique stacks) | Result |
+| :--- | :--- |
+| Rust Aggregation Median (`rust_agg_median_ms`) | `98.395 ms` (`1,016,311.8` lines/sec) |
+| Python Aggregation Median (`python_agg_median_ms`) | `336.664 ms` (`297,032.1` lines/sec) |
+| Rust Speedup (`rust_speedup_x`) | `3.42x` faster |
+| Rust Normalized Diff Median (`rust_diff_median_ms`) | `217.978 ms` |
+
+*(Note: Synthetic dataset with `25` unique route patterns across `4` threads (`tid:0..3`) used to benchmark batch parsing, `HashMap` aggregation, and normalized diffing throughput.)*
+
+---
+
+## 5. Build & Test Commands
 
 ```powershell
-# Rust unit & integration tests (6 tests in tests/test_counter.rs)
+# Rust unit, diff & clippy checks (11 tests: 6 in test_counter.rs + 5 in test_diff.rs)
 cd aggregator
 cargo test --tests --offline
-maturin develop --release
+cargo clippy --tests --offline
+maturin develop --release --offline
 cd ..
 
-# Python + PyO3 test suite
-python -m pytest tests -v
+# Week 3 Python/Rust parity & blocker tests
+python -m pytest tests/test_python_api_diff.py tests/test_blocker.py tests/test_rust_extension.py -v
+
+# 100k-line Rust vs Python benchmark
+python -m aggregator.python_api --lines 100000 --rounds 5
 
 # Zero-edit FastAPI simulator launch (with blocker capture vs baseline)
 python -m aggregator.launcher simulator.main:app --port 8000 --alerts-out blocker_alerts.json

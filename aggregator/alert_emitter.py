@@ -51,12 +51,16 @@ class AlertEmitter:
         coroutine: str,
         duration_ms: float,
         timestamp: str | None = None,
+        stack: str | None = None,
+        culprit: str | None = None,
     ) -> dict[str, Any]:
         """Build a schema-valid blocker_alert dict matching docs/schema.json."""
         alert = self._detector.build_alert(
             coroutine=coroutine,
             duration_ms=duration_ms,
             timestamp=timestamp,
+            stack=stack,
+            culprit=culprit,
         )
         return alert
 
@@ -80,15 +84,25 @@ class AlertEmitter:
                 coro = item.coroutine
                 dur_ms = float(item.duration_ms)
                 ts = item.timestamp
+                stack = item.stack
+                culprit = item.culprit
             else:
                 coro = str(item["coroutine"])
                 dur_ms = float(item["duration_ms"])
                 ts = item.get("timestamp")
+                stack = item.get("stack")
+                culprit = item.get("culprit")
 
             if dur_ms <= self.threshold_ms:
                 continue
 
-            alert = self.format_alert(coroutine=coro, duration_ms=dur_ms, timestamp=ts)
+            alert = self.format_alert(
+                coroutine=coro,
+                duration_ms=dur_ms,
+                timestamp=ts,
+                stack=str(stack) if stack else None,
+                culprit=str(culprit) if culprit else None,
+            )
             self.emitted_alerts.append(alert)
             payloads.append(self.to_websocket_message(alert) if as_websocket else alert)
 

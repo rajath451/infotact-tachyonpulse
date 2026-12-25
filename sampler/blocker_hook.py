@@ -27,6 +27,15 @@ def _format_code(code: CodeType) -> str:
     return f"{os.path.basename(code.co_filename)}:{code.co_name}:{code.co_firstlineno}"
 
 
+def strip_frame_line(label: str) -> str:
+    """Return `filename:func` without trailing `:lineno` so alerts match live sampled frames."""
+    clean = label.strip()
+    parts = clean.rsplit(":", 1)
+    if len(parts) == 2 and parts[1].isdigit() and parts[0]:
+        return parts[0]
+    return clean
+
+
 class BlockerCooldownTracker:
     """Tracks per-coroutine blocker occurrences and throttles repeated alert emissions."""
 
@@ -168,6 +177,9 @@ class CoroBlockerHook:
         if self_ns > self._threshold_ns:
             rounded_ms = round(self_ns / 1_000_000.0, 3)
             coro_label = _format_code(code)
+            culprit_label = strip_frame_line(coro_label)
+            parent_labels = [strip_frame_line(_format_code(entry[0])) for entry in stack]
+            stack_path = ";".join([*parent_labels, culprit_label]) if parent_labels else culprit_label
             with self._lock:
                 if self._cooldown.record_and_should_emit(coro_label, rounded_ms, now_ns=now_ns):
                     severity = "critical" if rounded_ms >= self.critical_ms else "warning"
@@ -179,6 +191,8 @@ class CoroBlockerHook:
                             "duration_ms": rounded_ms,
                             "threshold_ms": self.threshold_ms,
                             "coroutine": coro_label,
+                            "culprit": culprit_label,
+                            "stack": stack_path,
                             "message": (
                                 f"Event loop blocked for {rounded_ms:.2f}ms "
                                 f"(threshold {self.threshold_ms:.2f}ms) in {coro_label}"

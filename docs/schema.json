@@ -169,6 +169,16 @@
             "warning",
             "critical"
           ]
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Semicolon-delimited stack path aligned with stack_aggregates for flamegraph highlighting."
+        },
+        "culprit": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Offending blocking frame or coroutine identifier."
         }
       }
     },

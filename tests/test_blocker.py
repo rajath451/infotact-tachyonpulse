@@ -91,13 +91,24 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
             async def sync_blocking_io() -> None:
                 time.sleep(0.055)
 
+            async def outer_route() -> None:
+                await sync_blocking_io()
+
             await non_blocking_io()
-            await sync_blocking_io()
+            await outer_route()
 
         self.assertEqual(len(hook.alerts), 1)
         alert = hook.alerts[0]
         self.assertEqual(alert["severity"], "critical")
         self.assertIn("sync_blocking_io", alert["coroutine"])
+        self.assertTrue(alert["coroutine"].split(":")[-1].isdigit())
+        self.assertEqual(alert["culprit"], "test_blocker.py:sync_blocking_io")
+        self.assertIn(";", alert["stack"])
+        self.assertIn("test_blocker.py:outer_route", alert["stack"])
+        self.assertTrue(alert["stack"].endswith("test_blocker.py:sync_blocking_io"))
+        # Must match independent live sampler frame format that reports inner line :95.
+        live_sampler_stack = "runners.py:run:128;test_blocker.py:sync_blocking_io:95"
+        self.assertIn(alert["culprit"], live_sampler_stack)
 
         self.assert_valid_schema_json(alert)
         ws_msg = hook.to_websocket_message(alert)
@@ -112,11 +123,23 @@ class TestDay7BlockerJsonPayloads(unittest.IsolatedAsyncioTestCase):
         warn_alert = rust_agg.evaluate_blocker("routes.py:warn_route:12", 32.5, 20.0, 50.0, 9393)
         self.assertIsNotNone(warn_alert)
         self.assertEqual(warn_alert["severity"], "warning")
+        self.assertEqual(warn_alert["culprit"], "routes.py:warn_route")
+        self.assertEqual(warn_alert["stack"], "routes.py:warn_route")
         self.assert_valid_schema_json(warn_alert)
 
-        crit_alert = rust_agg.evaluate_blocker("routes.py:crit_route:25", 64.0, 20.0, 50.0, 9393)
+        crit_alert = rust_agg.evaluate_blocker(
+            "routes.py:crit_route:25",
+            64.0,
+            20.0,
+            50.0,
+            9393,
+            stack="routes.py:app;routes.py:crit_route",
+            culprit="routes.py:crit_route",
+        )
         self.assertIsNotNone(crit_alert)
         self.assertEqual(crit_alert["severity"], "critical")
+        self.assertEqual(crit_alert["stack"], "routes.py:app;routes.py:crit_route")
+        self.assertEqual(crit_alert["culprit"], "routes.py:crit_route")
         self.assert_valid_schema_json(crit_alert)
 
         ws_envelope = {

@@ -2,6 +2,10 @@ const VALID_MODES = new Set(["all", "cpu", "wall", "gil", "exception"]);
 const VALID_VIEWS = new Set(["async", "thread"]);
 const VALID_SEVERITIES = new Set(["critical", "warning"]);
 
+function toTrimmedString(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
 function inferViewType(entry) {
   if (VALID_VIEWS.has(entry?.view_type)) {
     return entry.view_type;
@@ -59,10 +63,16 @@ export function normalizeAlert(raw, index) {
         .filter(Boolean)
     : [];
 
+  const coroutine =
+    String(raw?.coroutine ?? raw?.task ?? "").trim() || "unknown_coroutine";
+
+  // Fall back to coroutine when culprit, culprit_frame, and stack are absent
+  // (e.g., real Week 2 Track A blocker_alerts in week2_capture.json)
   const culprit =
-    raw?.culprit ||
-    raw?.culprit_frame ||
-    (frames.length > 0 ? frames[frames.length - 1] : "unknown_culprit");
+    toTrimmedString(raw?.culprit) ||
+    toTrimmedString(raw?.culprit_frame) ||
+    (frames.length > 0 ? frames[frames.length - 1] : "") ||
+    (coroutine !== "unknown_coroutine" ? coroutine : "unknown_culprit");
 
   const duration_ms = Number(raw?.duration_ms ?? raw?.blocked_ms ?? raw?.duration ?? 0);
   const threshold_ms = Number(raw?.threshold_ms ?? raw?.threshold ?? 20);
@@ -76,13 +86,80 @@ export function normalizeAlert(raw, index) {
     id: raw?.id ?? `alert-${index}`,
     timestamp: raw?.timestamp ?? "",
     severity,
-    coroutine: raw?.coroutine || raw?.task || "unknown_coroutine",
+    coroutine,
     culprit,
     duration_ms: Number.isFinite(duration_ms) ? duration_ms : 0,
     threshold_ms: Number.isFinite(threshold_ms) ? threshold_ms : 20,
     message: raw?.message || "Event-loop block threshold exceeded.",
     stack,
   };
+}
+
+/**
+ * Checks whether an alert's culprit, stack, or coroutine matches any frame
+ * in the currently displayed stack aggregates using exact frame-segment checks.
+ */
+export function hasMatchingFrame(alert, aggregates = []) {
+  if (!alert || !Array.isArray(aggregates) || aggregates.length === 0) {
+    return false;
+  }
+
+  const candidates = new Set();
+
+  const addCandidate = (value) => {
+    if (typeof value !== "string") return;
+    const trimmed = value.trim().toLowerCase();
+    if (!trimmed || trimmed === "unknown_culprit" || trimmed === "unknown_coroutine") {
+      return;
+    }
+
+    if (trimmed.includes(";")) {
+      for (const frame of trimmed.split(";")) {
+        const cleanFrame = frame.trim();
+        if (cleanFrame) candidates.add(cleanFrame);
+      }
+      return;
+    }
+
+    candidates.add(trimmed);
+
+    const parts = trimmed.split(":").map((part) => part.trim());
+    if (parts.length >= 3 && parts[1].length >= 3) {
+      candidates.add(parts[1]);
+    }
+  };
+
+  addCandidate(alert.stack);
+  addCandidate(alert.culprit);
+  addCandidate(alert.coroutine);
+
+  if (candidates.size === 0) {
+    return false;
+  }
+
+  return aggregates.some((entry) => {
+    const stackText = String(entry?.stack ?? "").toLowerCase();
+    if (!stackText) return false;
+
+    const segments = stackText
+      .split(";")
+      .map((frame) => frame.trim())
+      .filter(Boolean);
+
+    if (segments.length === 0) return false;
+
+    return segments.some((segment) => {
+      if (candidates.has(segment)) {
+        return true;
+      }
+      for (const candidate of candidates) {
+        if (candidate.startsWith(`${segment}:`)) {
+          return true;
+        }
+      }
+      return false;
+    });
+  });
 }
 
 /**

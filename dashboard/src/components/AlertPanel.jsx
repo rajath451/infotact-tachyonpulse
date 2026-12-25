@@ -28,17 +28,34 @@ function getStackFrames(stack) {
 }
 
 function getCulprit(alert, frames) {
-  if (alert.culprit) return alert.culprit;
+  if (alert?.culprit) return alert.culprit;
   if (frames.length > 0) return frames[frames.length - 1];
-  return "unknown_culprit";
+  return alert?.coroutine || "unknown_culprit";
 }
 
 export default function AlertPanel({
   alerts = [],
   selectedAlertIndex = null,
+  selectedAlert = null,
+  hasFrameMatch = true,
   onSelectAlert,
+  onClearHighlight,
 }) {
   const [expandedIndex, setExpandedIndex] = useState(null);
+
+  const activeAlert =
+    selectedAlert ??
+    (typeof selectedAlertIndex === "number" ? alerts[selectedAlertIndex] ?? null : null);
+
+  const hasSelection = activeAlert !== null || selectedAlertIndex !== null;
+
+  const handleClear = () => {
+    if (onClearHighlight) {
+      onClearHighlight();
+      return;
+    }
+    onSelectAlert?.(null);
+  };
 
   return (
     <section
@@ -56,11 +73,31 @@ export default function AlertPanel({
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
+          gap: 10,
           marginBottom: 10,
         }}
       >
         <h2 style={{ margin: 0, fontSize: 16 }}>Event-Loop Blocker Alerts</h2>
-        <span style={{ fontSize: 12, color: "#64748b" }}>{alerts.length} active</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {hasSelection && (
+            <button
+              type="button"
+              onClick={handleClear}
+              style={{
+                fontSize: 11,
+                padding: "3px 8px",
+                borderRadius: 4,
+                border: "1px solid #cbd5e1",
+                background: "#f8fafc",
+                color: "#0f172a",
+                cursor: "pointer",
+              }}
+            >
+              Clear highlight
+            </button>
+          )}
+          <span style={{ fontSize: 12, color: "#64748b" }}>{alerts.length} active</span>
+        </div>
       </div>
 
       {alerts.length === 0 ? (
@@ -83,7 +120,13 @@ export default function AlertPanel({
             return (
               <li
                 key={`${alert.timestamp ?? "alert"}-${alert.coroutine ?? "coro"}-${idx}`}
-                onClick={() => onSelectAlert?.(isSelected ? null : { alert, index: idx })}
+                onClick={() => {
+                  if (isSelected) {
+                    handleClear();
+                  } else {
+                    onSelectAlert?.({ alert, index: idx });
+                  }
+                }}
                 style={{
                   border: isSelected ? "2px solid #0f172a" : palette.border,
                   background: palette.background,
@@ -135,7 +178,7 @@ export default function AlertPanel({
                           borderRadius: 4,
                         }}
                       >
-                        Highlighted in flamegraph
+                        {hasFrameMatch ? "Highlighted in flamegraph" : "No frame match"}
                       </span>
                     )}
                   </div>
@@ -208,6 +251,25 @@ export default function AlertPanel({
             );
           })}
         </ul>
+      )}
+
+      {activeAlert && !hasFrameMatch && (
+        <div
+          role="status"
+          style={{
+            marginTop: 10,
+            padding: "8px 12px",
+            fontSize: 12,
+            borderRadius: 6,
+            background: "#fffbeb",
+            border: "1px solid #f59e0b",
+            color: "#92400e",
+          }}
+        >
+          No matching frame for{" "}
+          <code>{activeAlert.culprit || activeAlert.coroutine || "unknown_culprit"}</code> in the
+          current stack window.
+        </div>
       )}
     </section>
   );

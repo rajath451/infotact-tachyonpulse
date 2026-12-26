@@ -82,10 +82,36 @@ pub fn check_blocker(
     }))
 }
 
+/// Avoid IEEE-754 negative zero (`-0.0`) after rounding floating-point deltas.
+fn normalize_zero(value: f64) -> f64 {
+    if value == 0.0 {
+        0.0
+    } else {
+        value
+    }
+}
+
+/// Format a normalized diff percentage with an explicit `+%` / `-%` sign (`FR-05`).
+pub fn format_delta_pct(delta_pct: f64) -> String {
+    if !delta_pct.is_finite() {
+        return "0.00%".to_owned();
+    }
+    let rounded = normalize_zero(round_two_decimals(delta_pct));
+    if rounded > 0.0 {
+        format!("+{rounded:.2}%")
+    } else if rounded < 0.0 {
+        format!("{rounded:.2}%")
+    } else {
+        "0.00%".to_owned()
+    }
+}
+
 /// Build normalized percentage map (`0.0..=100.0`) from stack aggregates.
 /// Uses sample counts when present so inputs with differing capture durations compare fairly.
 fn normalized_pct_map(items: &[StackAggregate]) -> HashMap<&str, f64> {
-    let total_samples: u64 = items.iter().map(|item| item.sample_count).sum();
+    let total_samples: u64 = items
+        .iter()
+        .fold(0u64, |acc, item| acc.saturating_add(item.sample_count));
     let mut map: HashMap<&str, f64> = HashMap::with_capacity(items.len());
     if total_samples > 0 {
         let denom = total_samples as f64;
@@ -95,7 +121,12 @@ fn normalized_pct_map(items: &[StackAggregate]) -> HashMap<&str, f64> {
         }
     } else {
         for item in items {
-            *map.entry(item.stack.as_str()).or_insert(0.0) += item.percentage;
+            let safe_pct = if item.percentage.is_finite() {
+                item.percentage.clamp(0.0, 100.0)
+            } else {
+                0.0
+            };
+            *map.entry(item.stack.as_str()).or_insert(0.0) += safe_pct;
         }
     }
     map
@@ -116,9 +147,12 @@ pub fn diff_aggregates(baseline: &[StackAggregate], target: &[StackAggregate]) -
     let mut diffs: Vec<StackDiff> = all_stacks
         .into_iter()
         .map(|stack| {
-            let b_pct = round_two_decimals(*base_map.get(stack).unwrap_or(&0.0));
-            let t_pct = round_two_decimals(*target_map.get(stack).unwrap_or(&0.0));
-            let delta = round_two_decimals(t_pct - b_pct);
+            let b_raw = *base_map.get(stack).unwrap_or(&0.0);
+            let t_raw = *target_map.get(stack).unwrap_or(&0.0);
+            let b_pct = normalize_zero(round_two_decimals(b_raw));
+            let t_pct = normalize_zero(round_two_decimals(t_raw));
+            // Subtract raw normalized percentages first to prevent double-rounding drift.
+            let delta = normalize_zero(round_two_decimals(t_raw - b_raw));
             let status = if delta > 0.0 {
                 "regression"
             } else if delta < 0.0 {

@@ -30,12 +30,89 @@ function getNodePaletteColor(node, palette) {
   return palette[hash % palette.length];
 }
 
+function collectTreeMatches(node, queryLower, path = [], out = []) {
+  if (!node || typeof node !== "object") return out;
+
+  const name = typeof node.name === "string" ? node.name : "";
+  const moduleName =
+    typeof node.module === "string"
+      ? node.module
+      : typeof node.file === "string"
+        ? node.file
+        : "";
+  const currentPath = [...path, name || "(anonymous)"];
+  const haystack = `${name} ${moduleName}`.toLowerCase();
+
+  if (queryLower && haystack.includes(queryLower)) {
+    out.push({
+      id: `${currentPath.join(" > ")}#${out.length}`,
+      name: name || "(anonymous)",
+      module: moduleName,
+      path: currentPath,
+      value: Number(node.value) || 0,
+    });
+  }
+
+  const children = Array.isArray(node.children) ? node.children : [];
+  for (const child of children) {
+    collectTreeMatches(child, queryLower, currentPath, out);
+  }
+
+  return out;
+}
+
+function applySearchHighlight(containerEl, query, activeMatchName = null) {
+  if (!containerEl) return 0;
+
+  const normalizedQuery = String(query ?? "").trim().toLowerCase();
+  const activeLower = activeMatchName ? String(activeMatchName).toLowerCase() : null;
+  const groups = Array.from(containerEl.querySelectorAll("g.d3-flame-graph-node, svg g"));
+
+  let matchCount = 0;
+
+  for (const g of groups) {
+    const rect = g.querySelector("rect");
+    if (!rect) continue;
+
+    const label = (
+      g.querySelector("title")?.textContent ||
+      g.querySelector("text")?.textContent ||
+      ""
+    ).toLowerCase();
+
+    const isMatch = Boolean(normalizedQuery && label.includes(normalizedQuery));
+    const isFocused = Boolean(activeLower && label.includes(activeLower));
+
+    if (isMatch) matchCount += 1;
+
+    if (isFocused) {
+      rect.style.stroke = "#f59e0b";
+      rect.style.strokeWidth = "2.5px";
+      rect.style.opacity = "1";
+    } else if (isMatch) {
+      rect.style.stroke = "#0ea5e9";
+      rect.style.strokeWidth = "1.5px";
+      rect.style.opacity = "1";
+    } else if (normalizedQuery) {
+      rect.style.opacity = "0.45";
+    } else {
+      rect.style.stroke = "";
+      rect.style.strokeWidth = "";
+      rect.style.opacity = "";
+    }
+  }
+
+  return matchCount;
+}
+
 const FlameGraph = forwardRef(function FlameGraph(
   {
     aggregates = flameData.stack_aggregates ?? [],
     mode = "all",
     stackView = "async",
     searchQuery = "",
+    activeSearchMatch = null,
+    onSearchMatchesChange,
     pid = flameData.metadata?.pid ?? "mock",
     selectedAlert = null,
     onClearAlert,
@@ -49,16 +126,57 @@ const FlameGraph = forwardRef(function FlameGraph(
   const [containerWidth, setContainerWidth] = useState(800);
   const [matchedNodeCount, setMatchedNodeCount] = useState(0);
 
+  const filteredAggregates = useMemo(() => {
+    return aggregates.filter((entry) => {
+      const matchesView = !stackView || stackView === "all" || inferStackView(entry) === stackView;
+      const matchesMode = !mode || mode === "all" || entry.mode === mode;
+      return matchesView && matchesMode;
+    });
+  }, [aggregates, stackView, mode]);
+
+  const tree = useMemo(
+    () => buildFlameTree(filteredAggregates, `pid:${pid ?? "mock"}:${stackView}`),
+    [filteredAggregates, pid, stackView]
+  );
+
+  useEffect(() => {
+    if (typeof onSearchMatchesChange !== "function") return;
+    const q = searchQuery.trim().toLowerCase();
+    const matches = q ? collectTreeMatches(tree, q) : [];
+    onSearchMatchesChange(matches);
+  }, [tree, searchQuery, onSearchMatchesChange]);
+
   useImperativeHandle(ref, () => ({
     resetZoom: () => {
-      if (chartRef.current) {
+      if (chartRef.current && typeof chartRef.current.resetZoom === "function") {
         chartRef.current.resetZoom();
       }
       setSelectedFrame(null);
       if (containerRef.current) {
         highlightFlamegraphFrame(containerRef.current, null);
+        applySearchHighlight(containerRef.current, "", null);
       }
       setMatchedNodeCount(0);
+    },
+    zoomToMatch: (match) => {
+      if (!match || !containerRef.current) return;
+      applySearchHighlight(containerRef.current, searchQuery, match.name);
+
+      // Scroll matching frame into view inside the 420px scroll container
+      const targetLower = String(match.name).toLowerCase();
+      const groups = Array.from(containerRef.current.querySelectorAll("g"));
+      const targetGroup = groups.find((g) => {
+        const text = (
+          g.querySelector("title")?.textContent ||
+          g.querySelector("text")?.textContent ||
+          ""
+        ).toLowerCase();
+        return text.includes(targetLower);
+      });
+
+      if (targetGroup && typeof targetGroup.scrollIntoView === "function") {
+        targetGroup.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+      }
     },
   }));
 
@@ -86,22 +204,6 @@ const FlameGraph = forwardRef(function FlameGraph(
     window.addEventListener("resize", updateWidth);
     return () => window.removeEventListener("resize", updateWidth);
   }, []);
-
-  const filteredAggregates = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-
-    return aggregates.filter((entry) => {
-      const matchesView = !stackView || stackView === "all" || inferStackView(entry) === stackView;
-      const matchesMode = !mode || mode === "all" || entry.mode === mode;
-      const matchesSearch = !query || (entry.stack && entry.stack.toLowerCase().includes(query));
-      return matchesView && matchesMode && matchesSearch;
-    });
-  }, [aggregates, stackView, mode, searchQuery]);
-
-  const tree = useMemo(
-    () => buildFlameTree(filteredAggregates, `pid:${pid ?? "mock"}:${stackView}`),
-    [filteredAggregates, pid, stackView]
-  );
 
   useEffect(() => {
     const el = containerRef.current;
@@ -153,11 +255,12 @@ const FlameGraph = forwardRef(function FlameGraph(
 
     const count = highlightFlamegraphFrame(el, selectedAlert);
     setMatchedNodeCount(count);
+    applySearchHighlight(el, searchQuery, activeSearchMatch?.name ?? null);
 
     return () => {
       d3.select(el).selectAll("*").remove();
     };
-  }, [tree, containerWidth, stackView, selectedAlert]);
+  }, [tree, containerWidth, stackView, selectedAlert, searchQuery, activeSearchMatch]);
 
   const viewLabel = stackView === "thread" ? "OS Thread" : "Async Await-Chain";
   const targetFrameName = selectedAlert ? getPrimaryTargetFrame(selectedAlert) : null;
@@ -209,7 +312,11 @@ const FlameGraph = forwardRef(function FlameGraph(
             <strong>Alert Highlight:</strong>{" "}
             <code>{targetFrameName || "unknown_frame"}</code>{" "}
             <span>
-              ({matchedNodeCount > 0 ? `${matchedNodeCount} matching frame(s) highlighted` : "no matching frame in current view"})
+              (
+              {matchedNodeCount > 0
+                ? `${matchedNodeCount} matching frame(s) highlighted`
+                : "no matching frame in current view"}
+              )
             </span>
           </div>
           {typeof onClearAlert === "function" && (
@@ -258,7 +365,7 @@ const FlameGraph = forwardRef(function FlameGraph(
 
       {tree.value === 0 ? (
         <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
-          No {viewLabel.toLowerCase()} stack aggregate samples match the current mode or search filter.
+          No {viewLabel.toLowerCase()} stack aggregate samples match the current mode filter.
         </p>
       ) : (
         <div

@@ -1,4 +1,4 @@
-/* TachyonPulse flame graph, live alert sync, and diff view polish */
+/* TachyonPulse flame graph, search bar, live alert sync, and diff view polish */
 
 .live-alerts-sync-bar {
   display: flex;
@@ -21,6 +21,121 @@
   gap: 8px;
 }
 
+/* SearchBar */
+.tp-searchbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+.tp-searchbar__input-wrap {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-searchbar__input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #94a3b8;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 13px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.tp-searchbar__input:focus {
+  outline: none;
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+}
+
+.tp-searchbar__controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-searchbar__count {
+  min-width: 68px;
+  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+}
+
+.tp-searchbar__btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #94a3b8;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.tp-searchbar__btn:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.tp-searchbar__btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tp-searchbar__btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: #475569;
+}
+
+.tp-searchbar__btn--ghost:hover:not(:disabled) {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.tp-searchbar__active {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 12px;
+  color: #334155;
+}
+
+.tp-searchbar__active-label {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.tp-searchbar__active-name {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
+}
+
+.tp-searchbar__active-module {
+  color: #64748b;
+}
+
+/* Flamegraph frames & d3-flame-graph search highlighting */
 .flame-frame,
 .flame-bar,
 .flame-node,
@@ -33,6 +148,31 @@
     opacity 160ms ease,
     background-color 180ms ease,
     border-color 180ms ease;
+}
+
+/* Built-in d3-flame-graph search match class */
+.d3-flame-graph .match rect,
+.d3-flame-graph rect.match {
+  stroke: #0284c7;
+  stroke-width: 1.75px;
+  opacity: 1;
+}
+
+/* Optional explicit classes for FlameGraph search/focus highlights */
+.d3-flame-graph g.tp-search-dimmed rect {
+  opacity: 0.45;
+}
+
+.d3-flame-graph g.tp-search-match rect {
+  stroke: #0ea5e9;
+  stroke-width: 1.75px;
+  opacity: 1;
+}
+
+.d3-flame-graph g.tp-search-match--focused rect {
+  stroke: #f59e0b;
+  stroke-width: 2.75px;
+  opacity: 1;
 }
 
 .flame-redraw-stabilized {
@@ -66,6 +206,8 @@
   .flame-bar,
   .flame-node,
   .flame-diff-row,
+  .tp-searchbar__input,
+  .tp-searchbar__btn,
   [data-flame-frame] {
     transition: none;
     transform: none;

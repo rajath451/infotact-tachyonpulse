@@ -22,6 +22,8 @@ const AsyncFlame = forwardRef(function AsyncFlame(
     mode = "all",
     stackView = "async",
     searchQuery = "",
+    activeSearchMatch = null,
+    onSearchMatchesChange,
     pid = flameData.metadata?.pid ?? "mock",
     palette,
     selectedAlert = null,
@@ -51,6 +53,8 @@ const AsyncFlame = forwardRef(function AsyncFlame(
         mode={mode}
         stackView={stackView}
         searchQuery={searchQuery}
+        activeSearchMatch={activeSearchMatch}
+        onSearchMatchesChange={onSearchMatchesChange}
         pid={pid}
         selectedAlert={selectedAlert}
         onClearAlert={onClearAlert}

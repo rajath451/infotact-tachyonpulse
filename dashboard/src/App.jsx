@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Header from "./components/Header";
 import LiveAlerts from "./components/LiveAlerts";
 import DiffToggle from "./components/DiffToggle";
 import FlameControls from "./components/FlameControls";
+import SearchBar from "./components/SearchBar";
 import ViewTabs from "./components/ViewTabs";
 import AsyncFlame from "./components/AsyncFlame";
 import LiveFlame from "./components/LiveFlame";
@@ -29,6 +30,8 @@ function inferStackView(entry) {
 function DashboardShell() {
   const [mode, setMode] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchMatches, setSearchMatches] = useState([]);
+  const [activeSearchMatchIndex, setActiveSearchMatchIndex] = useState(0);
   const [stackView, setStackView] = useState("async");
   const [showLiveStream, setShowLiveStream] = useState(true);
   const [diffEnabled, setDiffEnabled] = useState(false);
@@ -127,14 +130,53 @@ function DashboardShell() {
     [effectiveSelectedAlert, visibleAggregates]
   );
 
+  const safeSearchMatchIndex =
+    searchMatches.length === 0
+      ? 0
+      : ((activeSearchMatchIndex % searchMatches.length) + searchMatches.length) %
+        searchMatches.length;
+  const activeSearchMatch =
+    searchMatches.length > 0 ? searchMatches[safeSearchMatchIndex] : null;
+
+  const handleSearchQueryChange = useCallback((nextQuery) => {
+    setSearchQuery(nextQuery);
+    setActiveSearchMatchIndex(0);
+    if (!String(nextQuery ?? "").trim()) {
+      setSearchMatches([]);
+    }
+  }, []);
+
+  const handleSearchMatchesChange = useCallback((nextMatches) => {
+    const normalized = Array.isArray(nextMatches) ? nextMatches : [];
+    setSearchMatches(normalized);
+    setActiveSearchMatchIndex((prev) =>
+      normalized.length === 0 ? 0 : Math.min(prev, normalized.length - 1)
+    );
+  }, []);
+
+  const handleSelectSearchMatch = useCallback((match, index) => {
+    setActiveSearchMatchIndex(index);
+    flameGraphRef.current?.zoomToMatch?.(match);
+  }, []);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery("");
+    setSearchMatches([]);
+    setActiveSearchMatchIndex(0);
+    flameGraphRef.current?.resetZoom?.();
+  }, []);
+
   const handleResetZoom = () => {
     flameGraphRef.current?.resetZoom();
     setSelectedAlertState(null);
+    setActiveSearchMatchIndex(0);
   };
 
   const handleSelectLiveFrame = (item) => {
     if (!item?.stack) return;
-    setSearchQuery(String(item.stack).split(";").pop() ?? "");
+    const frameName = String(item.stack).split(";").pop() ?? "";
+    setSearchQuery(frameName);
+    setActiveSearchMatchIndex(0);
   };
 
   return (
@@ -187,14 +229,29 @@ function DashboardShell() {
 
       <FlameControls
         mode={mode}
-        onModeChange={setMode}
+        onModeChange={(nextMode) => {
+          setMode(nextMode);
+          setActiveSearchMatchIndex(0);
+        }}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={handleSearchQueryChange}
         useMock={useMock}
         onToggleMock={handleToggleMock}
         status={useMock ? status : connectionState}
         onResetZoom={handleResetZoom}
       />
+
+      <div style={{ marginBottom: 14 }}>
+        <SearchBar
+          query={searchQuery}
+          onQueryChange={handleSearchQueryChange}
+          matches={searchMatches}
+          activeMatchIndex={safeSearchMatchIndex}
+          activeMatch={activeSearchMatch}
+          onSelectMatch={handleSelectSearchMatch}
+          onClear={handleClearSearch}
+        />
+      </div>
 
       {showLiveStream && !useMock ? (
         <div style={{ marginBottom: 18 }}>
@@ -236,7 +293,10 @@ function DashboardShell() {
 
       <ViewTabs
         activeView={stackView}
-        onChangeView={setStackView}
+        onChangeView={(nextView) => {
+          setStackView(nextView);
+          setActiveSearchMatchIndex(0);
+        }}
         asyncCount={asyncCount}
         threadCount={threadCount}
       />
@@ -246,6 +306,7 @@ function DashboardShell() {
         onReset={() => {
           flameGraphRef.current?.resetZoom?.();
           setSelectedAlertState(null);
+          setActiveSearchMatchIndex(0);
         }}
       >
         <AsyncFlame
@@ -254,6 +315,8 @@ function DashboardShell() {
           mode={mode}
           stackView={stackView}
           searchQuery={searchQuery}
+          activeSearchMatch={activeSearchMatch}
+          onSearchMatchesChange={handleSearchMatchesChange}
           pid={pid}
           selectedAlert={effectiveSelectedAlert}
           onClearAlert={() => setSelectedAlertState(null)}

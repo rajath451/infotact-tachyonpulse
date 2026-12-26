@@ -18,12 +18,13 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from aggregator.profiler_session import ProfilerSession
 from aggregator.telemetry_streamer import TelemetryStreamer
+from sampler.serializer import decode_batch
 
 logger = logging.getLogger(__name__)
 
@@ -40,15 +41,51 @@ def _load_schema_validator() -> Draft202012Validator | None:
     return Draft202012Validator(schema, format_checker=FormatChecker())
 
 
+def batches_to_folded_lines(batches: list[str | dict[str, Any]]) -> list[str]:
+    """Convert serialized sampler NDJSON batches (or dicts) to folded-stack lines."""
+    lines: list[str] = []
+    for raw in batches:
+        if isinstance(raw, str):
+            stripped = raw.strip()
+            if not stripped:
+                continue
+            parsed = json.loads(stripped)
+            if isinstance(parsed, dict) and parsed.get("type") == "stream_end":
+                continue
+            batch = decode_batch(stripped)
+        elif isinstance(raw, dict):
+            if raw.get("type") == "stream_end":
+                continue
+            if raw.get("type") != "batch" or "samples" not in raw:
+                raise ValueError("Not a valid batch dict")
+            batch = raw
+        else:
+            raise ValueError(f"Unsupported batch entry type: {type(raw).__name__}")
+
+        for stack, count in batch["samples"]:
+            lines.append(f"{stack} {int(count)}")
+    return lines
+
+
 class ExternalFoldedIngestRequest(BaseModel):
-    """Request payload for ingesting external PID/thread folded-stack lines."""
+    """Request payload for ingesting external PID/thread folded-stack lines or batches."""
 
     lines: list[str] = Field(
-        ...,
-        min_length=1,
+        default_factory=list,
         max_length=5000,
         description="Folded-stack lines in 'frame_a;frame_b;frame_c 12' format.",
     )
+    batches: list[str | dict[str, Any]] = Field(
+        default_factory=list,
+        max_length=500,
+        description="Serialized sampler NDJSON batch strings or batch dicts.",
+    )
+
+    @model_validator(mode="after")
+    def _require_lines_or_batches(self) -> "ExternalFoldedIngestRequest":
+        if not self.lines and not self.batches:
+            raise ValueError("Provide at least one item in 'lines' or 'batches'.")
+        return self
 
 
 class ExternalFoldedIngestResponse(BaseModel):
@@ -294,8 +331,18 @@ router = APIRouter(prefix="/telemetry", tags=["Live Telemetry"])
 async def ingest_external_folded_stacks(
     payload: ExternalFoldedIngestRequest,
 ) -> ExternalFoldedIngestResponse:
-    """Ingest folded-stack lines from an external PID/thread sampler into the live stream."""
-    accepted = await live_bridge.ingest_external_lines(payload.lines)
+    """Ingest folded-stack lines or serialized sampler batches into the live stream."""
+    folded_lines = list(payload.lines)
+    if payload.batches:
+        try:
+            folded_lines.extend(batches_to_folded_lines(payload.batches))
+        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Invalid sampler batch payload: {exc}",
+            ) from exc
+
+    accepted = await live_bridge.ingest_external_lines(folded_lines)
     return ExternalFoldedIngestResponse(
         status="accepted",
         accepted_records=accepted,

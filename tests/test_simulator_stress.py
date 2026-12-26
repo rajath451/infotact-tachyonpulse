@@ -5,7 +5,7 @@ import os
 import unittest
 
 from fastapi import HTTPException
-from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from simulator.main import app, health_check
@@ -25,15 +25,20 @@ class SimulatorStressTests(unittest.IsolatedAsyncioTestCase):
     """Verify stress route registration, bounds, concurrency, and payloads."""
 
     def test_stress_routes_registered(self) -> None:
-        """Confirm /health, /stress/cpu, and /stress/memory are registered."""
-        routes = {
-            route.path: route.methods
-            for route in app.routes
-            if isinstance(route, APIRoute)
-        }
-        self.assertIn("GET", routes.get("/health", set()))
-        self.assertIn("POST", routes.get("/stress/cpu", set()))
-        self.assertIn("POST", routes.get("/stress/memory", set()))
+        """Confirm /health, /stress/cpu, and /stress/memory respond via TestClient."""
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/health").status_code, 200)
+            self.assertEqual(
+                client.post("/stress/cpu", json={"duration_seconds": 0.05}).status_code,
+                200,
+            )
+            self.assertEqual(
+                client.post(
+                    "/stress/memory",
+                    json={"size_mb": 1, "retention_seconds": 0.05},
+                ).status_code,
+                200,
+            )
 
     def test_request_validation_rejects_invalid_and_excessive_values(self) -> None:
         """Confirm Pydantic enforces lower and upper bounds on stress inputs."""

@@ -70,11 +70,39 @@ def decode_batch(line):
     return batch
 
 
-def decode_stream(lines):
-    """Parse many NDJSON lines back into (stack, count) pairs. Skips blanks."""
+def decode_stream(lines, strict=False):
+    """Parse NDJSON lines into (stack, count) pairs.
+
+    Always skips blank lines and window_end markers. Unless strict=True it
+    also skips malformed or truncated lines, which happen when a stream is
+    cut off mid-write.
+    """
     pairs = []
     for line in lines:
-        if line.strip():
-            for stack, count in decode_batch(line)[KEY_SAMPLES if False else "samples"]:
-                pairs.append((stack, count))
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            if strict:
+                raise ValueError("Malformed JSON line in stream")
+            continue
+        if not isinstance(obj, dict):
+            if strict:
+                raise ValueError("Stream line is not a JSON object")
+            continue
+        if obj.get("type") == "window_end":
+            continue
+        if obj.get("type") != "batch" or not isinstance(obj.get("samples"), list):
+            if strict:
+                raise ValueError("Not a valid batch line")
+            continue
+        for item in obj["samples"]:
+            try:
+                stack, count = item
+            except (TypeError, ValueError):
+                if strict:
+                    raise ValueError("Bad sample entry in batch")
+                continue
+            pairs.append((stack, count))
     return pairs

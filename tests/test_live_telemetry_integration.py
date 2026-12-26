@@ -7,14 +7,16 @@ import time
 from typing import Any
 import unittest
 
-from fastapi.routing import APIRoute, APIWebSocketRoute
+from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, FormatChecker
 
 from sampler.formatter import to_folded_text, to_records
+from sampler.serializer import encode_batches
 from simulator.main import app
 from simulator.telemetry_bridge import (
     ExternalFoldedIngestRequest,
     LiveTelemetryBridge,
+    batches_to_folded_lines,
     ingest_external_folded_stacks,
 )
 
@@ -51,24 +53,27 @@ class LiveTelemetryIntegrationTests(unittest.IsolatedAsyncioTestCase):
         cls.validator = Draft202012Validator(schema, format_checker=FormatChecker())
 
     def test_live_and_mock_routes_registered(self) -> None:
-        """Confirm /ws/stream, /ws/mock, /telemetry/ingest, and all REST routes exist."""
-        rest_paths = {
-            route.path for route in app.routes if isinstance(route, APIRoute)
-        }
-        ws_paths = {
-            route.path for route in app.routes if isinstance(route, APIWebSocketRoute)
-        }
-        self.assertIn("/ws/stream", ws_paths)
-        self.assertIn("/ws/mock", ws_paths)
-        self.assertIn("/telemetry/ingest", rest_paths)
-        for expected in (
-            "/health",
-            "/stress/cpu",
-            "/stress/memory",
-            "/stress/block",
-            "/stress/timeout",
-        ):
-            self.assertIn(expected, rest_paths)
+        """Confirm /ws/stream, /ws/mock, and /telemetry/ingest work via TestClient."""
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/health").status_code, 200)
+            with client.websocket_connect("/ws/mock") as ws_mock:
+                self.assertEqual(ws_mock.receive_json()["event"], "status")
+            with client.websocket_connect("/ws/stream?mode=live") as ws_live:
+                self.assertEqual(ws_live.receive_json()["event"], "status")
+
+            records = to_records(["uvicorn.main;worker 4"])
+            batches = list(encode_batches(records, pid=123))
+            resp = client.post("/telemetry/ingest", json={"batches": batches})
+            self.assertEqual(resp.status_code, 202)
+            self.assertEqual(resp.json()["accepted_records"], 1)
+
+    def test_batches_to_folded_lines_converter(self) -> None:
+        """Confirm serialized sampler batches convert cleanly to folded lines."""
+        records = to_records(["a;b;c 3", "x;y 2"])
+        batches = list(encode_batches(records, pid=99, batch_size=1))
+        batches.append('{"type": "stream_end"}')
+        lines = batches_to_folded_lines(batches)
+        self.assertEqual(sorted(lines), ["a;b;c 3", "x;y 2"])
 
     async def test_real_sampler_and_blocker_forwarding_validates_schema(self) -> None:
         """Forward real sampler folded lines, asyncio snapshots, and blocker alerts."""

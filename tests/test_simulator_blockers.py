@@ -5,7 +5,7 @@ import json
 import os
 import unittest
 
-from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from simulator.main import app, health_check
@@ -23,17 +23,28 @@ class SimulatorBlockerTests(unittest.IsolatedAsyncioTestCase):
     """Verify /stress/block, /stress/timeout, bounds, and task cleanup."""
 
     def test_all_expected_routes_registered(self) -> None:
-        """Confirm Day 2, Day 3, and Day 4 routes are registered on app."""
-        routes = {
-            route.path: route.methods
-            for route in app.routes
-            if isinstance(route, APIRoute)
-        }
-        self.assertIn("GET", routes.get("/health", set()))
-        self.assertIn("POST", routes.get("/stress/cpu", set()))
-        self.assertIn("POST", routes.get("/stress/memory", set()))
-        self.assertIn("POST", routes.get("/stress/block", set()))
-        self.assertIn("POST", routes.get("/stress/timeout", set()))
+        """Confirm Day 2, Day 3, and Day 4 routes respond via TestClient."""
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/health").status_code, 200)
+            self.assertEqual(
+                client.post("/stress/cpu", json={"duration_seconds": 0.05}).status_code,
+                200,
+            )
+            self.assertEqual(
+                client.post(
+                    "/stress/memory",
+                    json={"size_mb": 1, "retention_seconds": 0.05},
+                ).status_code,
+                200,
+            )
+            self.assertEqual(client.post("/stress/block").status_code, 200)
+            self.assertEqual(
+                client.post(
+                    "/stress/timeout",
+                    json={"timeout_seconds": 0.02, "operation_seconds": 0.08},
+                ).status_code,
+                504,
+            )
 
     def test_timeout_request_validation_bounds(self) -> None:
         """Confirm invalid and excessive timeout/operation durations are rejected."""

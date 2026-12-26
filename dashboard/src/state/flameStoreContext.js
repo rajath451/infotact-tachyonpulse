@@ -198,8 +198,25 @@ export function flameReducer(state, action) {
     case FLAME_ACTIONS.SET_STATUS:
       return { ...state, status: action.payload };
 
-    case FLAME_ACTIONS.SET_USE_MOCK:
-      return { ...state, useMock: Boolean(action.payload) };
+    case FLAME_ACTIONS.SET_USE_MOCK: {
+      const nextUseMock = Boolean(action.payload);
+      if (nextUseMock === state.useMock) {
+        return state;
+      }
+      if (!nextUseMock) {
+        return {
+          ...initialFlameState,
+          useMock: false,
+          status: "connecting",
+          diffMode: state.diffMode,
+        };
+      }
+      return {
+        ...state,
+        useMock: true,
+        status: "mock",
+      };
+    }
 
     case FLAME_ACTIONS.AGGREGATES_PATCH: {
       const {

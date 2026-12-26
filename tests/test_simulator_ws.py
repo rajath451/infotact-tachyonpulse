@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 import unittest
 
-from fastapi.routing import APIRoute, APIWebSocketRoute
+from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, FormatChecker
 
 from simulator.main import app
@@ -49,23 +49,13 @@ class SimulatorWebSocketTests(unittest.IsolatedAsyncioTestCase):
         cls.validator = Draft202012Validator(schema, format_checker=FormatChecker())
 
     def test_ws_route_and_rest_routes_registered(self) -> None:
-        """Confirm /ws/stream and all existing REST routes are registered."""
-        rest_paths = {
-            route.path for route in app.routes if isinstance(route, APIRoute)
-        }
-        ws_paths = {
-            route.path for route in app.routes if isinstance(route, APIWebSocketRoute)
-        }
-        self.assertIn("/ws/stream", ws_paths)
-        for expected in (
-            "/health",
-            "/stress/cpu",
-            "/stress/memory",
-            "/stress/block",
-            "/stress/timeout",
-        ):
-            self.assertIn(expected, rest_paths)
-        self.assertEqual(STREAM_INTERVAL_SECONDS, 2.0)
+        """Confirm /ws/stream?mode=mock and REST routes work via TestClient."""
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/health").status_code, 200)
+            with client.websocket_connect("/ws/stream?mode=mock") as ws:
+                msg = ws.receive_json()
+                self.validator.validate(msg)
+                self.assertEqual(msg["event"], "status")
 
     def test_generated_messages_match_shared_schema(self) -> None:
         """Validate status, stack_update, and blocker_alert payloads against schema.json."""

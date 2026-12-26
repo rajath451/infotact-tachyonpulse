@@ -2,7 +2,7 @@
 
 import unittest
 
-from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 
 from simulator.main import SERVICE_NAME, app, health_check, lifespan
 
@@ -11,15 +11,15 @@ class SimulatorHealthTests(unittest.IsolatedAsyncioTestCase):
     """Verify FastAPI metadata, /health endpoint, and worker lifespan."""
 
     def test_app_metadata_and_health_route(self) -> None:
-        """Confirm application title and GET /health route registration."""
+        """Confirm application title and GET /health HTTP response via TestClient."""
         self.assertEqual(app.title, SERVICE_NAME)
-        health_routes = [
-            route
-            for route in app.routes
-            if isinstance(route, APIRoute) and route.path == "/health"
-        ]
-        self.assertEqual(len(health_routes), 1)
-        self.assertIn("GET", health_routes[0].methods)
+        with TestClient(app) as client:
+            resp = client.get("/health")
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(
+                resp.json(),
+                {"status": "healthy", "service": SERVICE_NAME},
+            )
 
     async def test_health_endpoint_response(self) -> None:
         """Confirm /health returns the expected healthy payload."""

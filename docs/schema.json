@@ -15,6 +15,9 @@
     },
     {
       "$ref": "#/$defs/websocketMessage"
+    },
+    {
+      "$ref": "#/$defs/hangDump"
     }
   ],
   "$defs": {
@@ -197,7 +200,8 @@
           "enum": [
             "stack_update",
             "blocker_alert",
-            "status"
+            "status",
+            "hang_dump"
           ]
         },
         "timestamp": {
@@ -213,6 +217,9 @@
             },
             {
               "$ref": "#/$defs/statusPayload"
+            },
+            {
+              "$ref": "#/$defs/hangDump"
             }
           ]
         }
@@ -274,8 +281,125 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "event": {
+                "const": "hang_dump"
+              }
+            },
+            "required": [
+              "event"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/hangDump"
+              }
+            }
+          }
         }
       ]
+    },
+    "hangDump": {
+      "type": "object",
+      "description": "One-shot thread and asyncio task snapshot captured on health-check timeout or hang.",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "timestamp",
+        "pid",
+        "reason",
+        "thread_count",
+        "async_task_count",
+        "threads",
+        "async_tasks"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "hang_dump",
+            "hang_snapshot"
+          ]
+        },
+        "timestamp": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "thread_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "async_task_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "threads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "thread_id",
+              "frames"
+            ],
+            "properties": {
+              "thread_id": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "name": {
+                "type": "string"
+              },
+              "daemon": {
+                "type": "boolean"
+              },
+              "frames": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "async_tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "cancelled",
+              "frames"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "cancelled": {
+                "type": "boolean"
+              },
+              "frames": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "statusPayload": {
       "type": "object",

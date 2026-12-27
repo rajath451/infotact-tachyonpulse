@@ -6,8 +6,10 @@ import sys
 import time
 import urllib.request
 
+
 from sampler.dumper import dump_stacks
 from sampler.safe_attach import process_alive
+from sampler.hang_dumper import capture_hang_dump
 
 
 def check_health(url, timeout=3.0):

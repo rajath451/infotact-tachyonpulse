@@ -147,6 +147,7 @@ const FlameGraph = forwardRef(function FlameGraph(
   }, [tree, searchQuery, onSearchMatchesChange]);
 
   useImperativeHandle(ref, () => ({
+    containerEl: containerRef.current,
     resetZoom: () => {
       if (chartRef.current && typeof chartRef.current.resetZoom === "function") {
         chartRef.current.resetZoom();
@@ -162,7 +163,6 @@ const FlameGraph = forwardRef(function FlameGraph(
       if (!match || !containerRef.current) return;
       applySearchHighlight(containerRef.current, searchQuery, match.name);
 
-      // Scroll matching frame into view inside the 420px scroll container
       const targetLower = String(match.name).toLowerCase();
       const groups = Array.from(containerRef.current.querySelectorAll("g"));
       const targetGroup = groups.find((g) => {
@@ -370,6 +370,7 @@ const FlameGraph = forwardRef(function FlameGraph(
       ) : (
         <div
           ref={containerRef}
+          data-flamegraph-container="true"
           onMouseLeave={() => setHoveredFrame(null)}
           style={{
             width: "100%",

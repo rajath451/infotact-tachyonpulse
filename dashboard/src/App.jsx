@@ -13,6 +13,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { useTelemetry } from "./hooks/useTelemetry";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { hasMatchingFrame } from "./utils/telemetrySchema";
+import { downloadStandaloneHtmlReport } from "./utils/exportHtml";
 import { FlameStoreProvider } from "./state/flameStore.jsx";
 import { useFlameActions, useFlameState } from "./state/flameStoreContext.js";
 import "./styles/flame.css";
@@ -225,6 +226,26 @@ function DashboardShell() {
     });
   };
 
+  const handleExportHtml = () => {
+    const flameContainer =
+      flameGraphRef.current?.containerEl ??
+      document.querySelector(".d3-flame-graph") ??
+      document.querySelector("[data-stack-view] svg") ??
+      null;
+
+    downloadStandaloneHtmlReport({
+      pid: pid ?? "N/A",
+      mode,
+      stackView,
+      source: useMock ? "mock" : "live",
+      searchQuery,
+      aggregates: visibleAggregates,
+      alerts: alerts ?? [],
+      hangDumps,
+      flameContainer,
+    });
+  };
+
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: 24, fontFamily: "system-ui, sans-serif" }}>
       <div style={{ marginBottom: 18 }}>
@@ -274,6 +295,12 @@ function DashboardShell() {
               onClick={handleLoadSampleHangDump}
             >
               Load Sample Hang Dump
+            </button>
+            <button
+              type="button"
+              onClick={handleExportHtml}
+            >
+              Export HTML Report
             </button>
           </div>
         </div>

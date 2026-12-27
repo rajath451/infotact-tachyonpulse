@@ -75,10 +75,11 @@ class HealthMonitor:
             return {"event": "cooldown", "failures": self.failures}
 
         try:
-            text = self.dump_fn(self.pid, all_threads=True,
-                                async_aware=True, async_mode="all")
-            path = self._write_dump(text, now)
-        except Exception as exc:  # dump or disk error must not kill the monitor
+            path, _ = capture_hang_dump(
+                self.pid, self.url, self.failures, self.out_dir,
+                dump_fn=self.dump_fn, clock_fn=lambda: now,
+            )
+        except Exception as exc:  # dump or disk error must not kill the monitor  # dump or disk error must not kill the monitor
             return {"event": "dump_failed", "error": str(exc)}
 
         self.last_dump_at = now

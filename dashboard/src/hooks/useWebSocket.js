@@ -51,6 +51,7 @@ export function useWebSocket({
   maxDelayMs = 15000,
   maxRetries = Infinity,
   onMessage,
+  onHangDump,
 } = {}) {
   const { setStatus, receiveFrame, patchAggregates, receiveAlert } = useFlameActions();
 
@@ -68,10 +69,15 @@ export function useWebSocket({
   const manualCloseRef = useRef(false);
   const mountedRef = useRef(true);
   const onMessageRef = useRef(onMessage);
+  const onHangDumpRef = useRef(onHangDump);
 
   useEffect(() => {
     onMessageRef.current = onMessage;
   }, [onMessage]);
+
+  useEffect(() => {
+    onHangDumpRef.current = onHangDump;
+  }, [onHangDump]);
 
   const clearReconnectTimer = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -98,6 +104,17 @@ export function useWebSocket({
         msg.data && typeof msg.data === "object" ? msg.data : null;
 
       if (eventName === "ping" || eventName === "pong") return;
+
+      // Backend envelope: { event: "hang_dump", timestamp, data: { type: "hang_dump" | "hang_snapshot", ... } }
+      if (
+        eventName === "hang_dump" ||
+        envelopeData?.type === "hang_dump" ||
+        envelopeData?.type === "hang_snapshot"
+      ) {
+        const dumpPayload = envelopeData ?? msg.payload ?? msg;
+        onHangDumpRef.current?.(dumpPayload, msg);
+        return;
+      }
 
       // Backend envelope: { event: "status", timestamp, data: { ... } }
       if (eventName === "status") {

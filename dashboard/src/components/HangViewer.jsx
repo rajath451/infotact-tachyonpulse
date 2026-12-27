@@ -7,6 +7,55 @@ function normalizeTimestamp(value) {
   return date.toLocaleTimeString([], { hour12: false, fractionalSecondDigits: 1 });
 }
 
+function normalizeFrames(framesSource) {
+  if (Array.isArray(framesSource)) {
+    return framesSource.map((f) => (typeof f === "string" ? f : JSON.stringify(f)));
+  }
+  return String(framesSource ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter(Boolean);
+}
+
+function normalizeSchemaThreads(threads) {
+  if (!Array.isArray(threads)) return [];
+  return threads.map((t, idx) => {
+    const obj = t && typeof t === "object" ? t : {};
+    const frames = normalizeFrames(obj.frames);
+    const daemonLabel =
+      typeof obj.daemon === "boolean" ? (obj.daemon ? "daemon" : "non-daemon") : "thread";
+    const threadId = obj.thread_id ?? idx;
+
+    return {
+      id: `thread-${threadId}-${idx}`,
+      kind: "thread",
+      name: obj.name ? `${obj.name} (#${threadId})` : `Thread #${threadId}`,
+      state: daemonLabel,
+      waitMs: null,
+      frames,
+      raw: frames.join("\n"),
+    };
+  });
+}
+
+function normalizeSchemaAsyncTasks(tasks) {
+  if (!Array.isArray(tasks)) return [];
+  return tasks.map((task, idx) => {
+    const obj = task && typeof task === "object" ? task : {};
+    const frames = normalizeFrames(obj.frames);
+
+    return {
+      id: `task-${obj.name ?? idx}-${idx}`,
+      kind: "coroutine",
+      name: String(obj.name ?? `Task-${idx + 1}`),
+      state: obj.cancelled ? "cancelled" : "active",
+      waitMs: null,
+      frames,
+      raw: frames.join("\n"),
+    };
+  });
+}
+
 function normalizeEntries(rawList, fallbackKind) {
   if (!Array.isArray(rawList)) return [];
   return rawList.map((item, idx) => {
@@ -30,13 +79,7 @@ function normalizeEntries(rawList, fallbackKind) {
       obj.stack ??
       [];
 
-    const frames = Array.isArray(framesSource)
-      ? framesSource.map((f) => (typeof f === "string" ? f : JSON.stringify(f)))
-      : String(framesSource)
-          .split(/\r?\n/)
-          .map((line) => line.trimEnd())
-          .filter(Boolean);
-
+    const frames = normalizeFrames(framesSource);
     const rawText =
       typeof obj.raw === "string"
         ? obj.raw
@@ -75,31 +118,65 @@ function normalizeDumps(input) {
     .map((dump, idx) => {
       if (!dump || typeof dump !== "object") return null;
 
-      const payload = dump.payload && typeof dump.payload === "object" ? dump.payload : dump;
-      const threads = normalizeEntries(
-        payload.threads ?? payload.os_threads ?? payload.thread_dumps,
+      const payload =
+        dump.event === "hang_dump" && dump.data && typeof dump.data === "object"
+          ? dump.data
+          : dump.payload && typeof dump.payload === "object"
+            ? dump.payload
+            : dump;
+
+      const hasSchemaArrays =
+        Array.isArray(payload.threads) || Array.isArray(payload.async_tasks);
+
+      const schemaThreads = normalizeSchemaThreads(payload.threads);
+      const schemaTasks = normalizeSchemaAsyncTasks(payload.async_tasks);
+
+      const legacyThreads = normalizeEntries(
+        payload.os_threads ?? payload.thread_dumps,
         "thread"
       );
-      const coroutines = normalizeEntries(
-        payload.coroutines ?? payload.asyncio_tasks ?? payload.tasks ?? payload.async_dumps,
+      const legacyCoroutines = normalizeEntries(
+        payload.coroutines ?? payload.tasks ?? payload.async_dumps,
         "coroutine"
       );
 
       const fallbackTrace =
         payload.traceback ?? payload.stack ?? payload.summary ?? "";
-      const entries =
-        threads.length > 0 || coroutines.length > 0
-          ? [...coroutines, ...threads]
+
+      const entries = hasSchemaArrays
+        ? [...schemaTasks, ...schemaThreads]
+        : legacyThreads.length > 0 || legacyCoroutines.length > 0
+          ? [...legacyCoroutines, ...legacyThreads]
           : fallbackTrace
             ? normalizeEntries([fallbackTrace], "coroutine")
             : [];
 
+      const dumpId = String(
+        payload.dump_id ??
+          payload.id ??
+          dump.id ??
+          `${payload.pid ?? "hang"}-${payload.timestamp ?? idx}`
+      );
+
       return {
-        id: String(payload.dump_id ?? payload.id ?? dump.id ?? `hang-${idx}`),
+        id: dumpId,
+        type: String(payload.type ?? "hang_dump"),
         pid: payload.pid ?? dump.pid ?? "N/A",
-        endpoint: String(payload.endpoint ?? payload.route ?? "/health"),
+        endpoint: String(payload.endpoint ?? payload.route ?? payload.type ?? "hang_dump"),
         reason: String(payload.reason ?? payload.error ?? "Health-check timeout"),
-        capturedAt: payload.captured_at ?? payload.timestamp ?? dump.timestamp ?? null,
+        capturedAt: payload.timestamp ?? payload.captured_at ?? dump.timestamp ?? null,
+        threadCount:
+          typeof payload.thread_count === "number"
+            ? payload.thread_count
+            : hasSchemaArrays
+              ? schemaThreads.length
+              : legacyThreads.length,
+        asyncTaskCount:
+          typeof payload.async_task_count === "number"
+            ? payload.async_task_count
+            : hasSchemaArrays
+              ? schemaTasks.length
+              : legacyCoroutines.length,
         timeoutMs:
           typeof payload.timeout_ms === "number" ? payload.timeout_ms : null,
         entries,
@@ -155,7 +232,8 @@ export default function HangViewer({
     if (!dump) return;
     const text = [
       `# Hang Dump: ${dump.id} (PID ${dump.pid})`,
-      `Endpoint: ${dump.endpoint} | Reason: ${dump.reason}`,
+      `Type: ${dump.type} | Reason: ${dump.reason}`,
+      `Threads: ${dump.threadCount} | Async Tasks: ${dump.asyncTaskCount}`,
       `Captured: ${normalizeTimestamp(dump.capturedAt)}`,
       "",
       ...dump.entries.flatMap((e) => [
@@ -190,7 +268,7 @@ export default function HangViewer({
         <div>
           <h2 className="tp-hang-viewer__title">Hung-Dump Viewer</h2>
           <p className="tp-hang-viewer__subtitle">
-            One-shot asyncio coroutine and OS thread tracebacks captured on health-check timeouts.
+            One-shot asyncio task and OS thread tracebacks captured on health-check timeouts.
           </p>
         </div>
 
@@ -263,6 +341,12 @@ export default function HangViewer({
                 <span>
                   <strong>Reason:</strong> {activeDump.reason}
                 </span>
+                <span>
+                  <strong>Async Tasks:</strong> {activeDump.asyncTaskCount}
+                </span>
+                <span>
+                  <strong>OS Threads:</strong> {activeDump.threadCount}
+                </span>
                 {activeDump.timeoutMs != null && (
                   <span>
                     <strong>Threshold:</strong> {activeDump.timeoutMs} ms
@@ -283,7 +367,7 @@ export default function HangViewer({
                       aria-pressed={kindFilter === kind}
                       onClick={() => setKindFilter(kind)}
                     >
-                      {kind === "all" ? "All" : kind === "coroutine" ? "Coroutines" : "OS Threads"}
+                      {kind === "all" ? "All" : kind === "coroutine" ? "Async Tasks" : "OS Threads"}
                     </button>
                   ))}
                 </div>
@@ -308,7 +392,7 @@ export default function HangViewer({
                     <details key={entry.id} className="tp-hang-entry" open>
                       <summary className="tp-hang-entry__summary">
                         <span className={`tp-hang-badge tp-hang-badge--${entry.kind}`}>
-                          {entry.kind}
+                          {entry.kind === "coroutine" ? "async_task" : "thread"}
                         </span>
                         <strong className="tp-hang-entry__name">{entry.name}</strong>
                         <span className="tp-hang-entry__state">{entry.state}</span>

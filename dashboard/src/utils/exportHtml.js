@@ -44,7 +44,7 @@ function normalizeAlerts(alerts) {
     return {
       index: index + 1,
       severity: String(obj.severity ?? obj.level ?? "warning").toLowerCase(),
-      culprit: String(obj.culprit ?? obj.frame ?? obj.target_frame ?? "unknown"),
+      culprit: String(obj.culprit ?? obj.frame ?? obj.target_frame ?? obj.coroutine ?? "unknown"),
       durationMs:
         typeof obj.duration_ms === "number"
           ? `${obj.duration_ms} ms`
@@ -57,31 +57,75 @@ function normalizeAlerts(alerts) {
   });
 }
 
+function formatTrace(source) {
+  if (Array.isArray(source)) {
+    return source.map((item) => (typeof item === "string" ? item : JSON.stringify(item))).join("\n");
+  }
+  return String(source ?? "");
+}
+
 function normalizeHangDumps(dumps) {
   if (!Array.isArray(dumps)) return [];
   return dumps.map((dump, index) => {
-    const payload = dump?.payload && typeof dump.payload === "object" ? dump.payload : dump ?? {};
+    const obj = dump && typeof dump === "object" ? dump : {};
+    const payload =
+      obj.event === "hang_dump" && obj.data && typeof obj.data === "object"
+        ? obj.data
+        : obj.payload && typeof obj.payload === "object"
+          ? obj.payload
+          : obj;
+
     const threads = Array.isArray(payload.threads) ? payload.threads : [];
-    const coroutines = Array.isArray(payload.coroutines) ? payload.coroutines : [];
-    const entries = [...coroutines, ...threads].map((entry, eIdx) => {
-      if (typeof entry === "string") {
-        return { name: `Trace-${eIdx + 1}`, trace: entry };
-      }
-      const traceSource =
-        entry?.traceback ?? entry?.frames ?? entry?.stack ?? entry?.raw ?? "";
-      const trace = Array.isArray(traceSource) ? traceSource.join("\n") : String(traceSource);
-      return {
-        name: String(entry?.name ?? entry?.thread_name ?? entry?.task_name ?? `Entry-${eIdx + 1}`),
-        trace,
-      };
-    });
+    const asyncTasks = Array.isArray(payload.async_tasks)
+      ? payload.async_tasks
+      : Array.isArray(payload.coroutines)
+        ? payload.coroutines
+        : [];
+    const hasSchemaArrays = Array.isArray(payload.threads) || Array.isArray(payload.async_tasks);
+
+    const schemaEntries = [
+      ...asyncTasks.map((task, tIdx) => ({
+        name: `[ASYNC${task?.cancelled ? " · CANCELLED" : ""}] ${task?.name ?? `Task-${tIdx + 1}`}`,
+        trace: formatTrace(task?.frames ?? task?.traceback ?? task?.stack ?? task?.raw),
+      })),
+      ...threads.map((thread, thIdx) => {
+        const threadId = thread?.thread_id ?? thIdx;
+        const daemonTag =
+          typeof thread?.daemon === "boolean" ? (thread.daemon ? " · daemon" : " · non-daemon") : "";
+        return {
+          name: `[THREAD #${threadId}${daemonTag}] ${thread?.name ?? "Thread"}`,
+          trace: formatTrace(thread?.frames ?? thread?.traceback ?? thread?.stack ?? thread?.raw),
+        };
+      }),
+    ];
+
+    const legacyEntries = hasSchemaArrays
+      ? []
+      : [...asyncTasks, ...threads].map((entry, eIdx) => {
+          if (typeof entry === "string") {
+            return { name: `Trace-${eIdx + 1}`, trace: entry };
+          }
+          const traceSource =
+            entry?.traceback ?? entry?.frames ?? entry?.stack ?? entry?.raw ?? "";
+          return {
+            name: String(entry?.name ?? entry?.thread_name ?? entry?.task_name ?? `Entry-${eIdx + 1}`),
+            trace: formatTrace(traceSource),
+          };
+        });
+
+    const entries = hasSchemaArrays ? schemaEntries : legacyEntries;
 
     return {
-      id: String(payload.dump_id ?? payload.id ?? `hang-${index + 1}`),
-      pid: String(payload.pid ?? "N/A"),
-      endpoint: String(payload.endpoint ?? "/health"),
-      reason: String(payload.reason ?? "Health-check timeout"),
-      capturedAt: formatTimestamp(payload.captured_at ?? payload.timestamp),
+      id: String(payload.dump_id ?? payload.id ?? obj.id ?? `hang-${index + 1}`),
+      type: String(payload.type ?? "hang_dump"),
+      pid: String(payload.pid ?? obj.pid ?? "N/A"),
+      endpoint: String(payload.endpoint ?? payload.route ?? payload.type ?? "hang_dump"),
+      reason: String(payload.reason ?? payload.error ?? "Health-check timeout"),
+      capturedAt: formatTimestamp(payload.timestamp ?? payload.captured_at ?? obj.timestamp),
+      threadCount:
+        typeof payload.thread_count === "number" ? payload.thread_count : threads.length,
+      asyncTaskCount:
+        typeof payload.async_task_count === "number" ? payload.async_task_count : asyncTasks.length,
       entries,
     };
   });
@@ -168,7 +212,7 @@ export function buildStandaloneHtmlReport({
             (dump) => `
               <article class="tp-report__dump">
                 <h3>Dump ${escapeHtml(dump.id)} · PID ${escapeHtml(dump.pid)} (${escapeHtml(dump.endpoint)})</h3>
-                <p><strong>Reason:</strong> ${escapeHtml(dump.reason)} · <strong>Captured:</strong> ${escapeHtml(dump.capturedAt)}</p>
+                <p><strong>Reason:</strong> ${escapeHtml(dump.reason)} · <strong>Async Tasks:</strong> ${escapeHtml(dump.asyncTaskCount)} · <strong>OS Threads:</strong> ${escapeHtml(dump.threadCount)} · <strong>Captured:</strong> ${escapeHtml(dump.capturedAt)}</p>
                 ${
                   dump.entries.length === 0
                     ? `<p class="tp-report__empty">No trace entries.</p>`

@@ -21,18 +21,17 @@ import "./styles/flame.css";
 const SAMPLE_HANG_DUMPS = [
   {
     id: "hang-sample-1",
+    type: "hang_dump",
     pid: 48210,
-    endpoint: "/health?hang=true",
     reason: "Health-check timeout exceeded threshold",
-    timeout_ms: 5000,
-    captured_at: "2026-12-27T11:00:00Z",
-    coroutines: [
+    timestamp: "2026-12-27T11:00:00Z",
+    thread_count: 1,
+    async_task_count: 1,
+    async_tasks: [
       {
-        id: "task-101",
         name: "Task-health_check_worker",
-        state: "blocked",
-        wait_ms: 5012,
-        traceback: [
+        cancelled: false,
+        frames: [
           'File "simulator/routes/health.py", line 42, in health_check',
           "  await db_pool.acquire_with_timeout()",
           'File "simulator/db.py", line 88, in acquire_with_timeout',
@@ -42,11 +41,10 @@ const SAMPLE_HANG_DUMPS = [
     ],
     threads: [
       {
-        id: "thread-main",
+        thread_id: 0,
         name: "MainThread",
-        state: "waiting",
-        wait_ms: 5012,
-        traceback: [
+        daemon: false,
+        frames: [
           'File "uvicorn/server.py", line 65, in run',
           "  asyncio.run(self.serve(sockets=sockets))",
         ],
@@ -75,12 +73,16 @@ function DashboardShell() {
   const [showLiveStream, setShowLiveStream] = useState(true);
   const [diffEnabled, setDiffEnabled] = useState(false);
   const [selectedAlertState, setSelectedAlertState] = useState(null);
-  const [hangDumps, setHangDumps] = useState([]);
   const flameGraphRef = useRef(null);
 
   const telemetry = useTelemetry();
-  const { hydrateTelemetry, setUseMock } = useFlameActions();
-  const { pid, aggregates, alerts, status, useMock } = useFlameState();
+  const {
+    hydrateTelemetry,
+    setUseMock,
+    receiveHangDump,
+    clearHangDumps,
+  } = useFlameActions();
+  const { pid, aggregates, alerts, hangDumps, status, useMock } = useFlameState();
 
   const {
     connectionState,
@@ -92,6 +94,7 @@ function DashboardShell() {
     enabled: !useMock,
     baseDelayMs: 1000,
     maxDelayMs: 15000,
+    onHangDump: receiveHangDump,
   });
 
   const {
@@ -220,14 +223,12 @@ function DashboardShell() {
   };
 
   const handleLoadSampleHangDump = () => {
-    setHangDumps((prev) => {
-      if (prev.some((d) => d.id === SAMPLE_HANG_DUMPS[0].id)) return prev;
-      return [...SAMPLE_HANG_DUMPS, ...prev];
-    });
+    receiveHangDump(SAMPLE_HANG_DUMPS[0]);
   };
 
   const handleExportHtml = () => {
     const flameContainer =
+      document.querySelector('[data-flamegraph-container="true"]') ??
       flameGraphRef.current?.containerEl ??
       document.querySelector(".d3-flame-graph") ??
       document.querySelector("[data-stack-view] svg") ??
@@ -404,11 +405,11 @@ function DashboardShell() {
 
       <ErrorBoundary
         label="Hung-Dump Viewer"
-        onReset={() => setHangDumps([])}
+        onReset={clearHangDumps}
       >
         <HangViewer
           dumps={hangDumps}
-          onClear={() => setHangDumps([])}
+          onClear={clearHangDumps}
         />
       </ErrorBoundary>
     </main>

@@ -76,9 +76,10 @@ pub fn round_two_decimals(value: f64) -> f64 {
     (value * 100.0).round() / 100.0
 }
 
-/// Parse a single folded-stack line (`[tid:<id>;]frame1;frame2 <count>`).
-/// Returns `Ok(None)` for empty lines and `#` comment lines.
-pub fn parse_folded_line(raw: &str) -> Result<Option<FoldedRecord>, ParseError> {
+fn parse_folded_line_with_min(
+    raw: &str,
+    min_count: u64,
+) -> Result<Option<FoldedRecord>, ParseError> {
     let text = raw.trim();
     if text.is_empty() || text.starts_with('#') {
         return Ok(None);
@@ -101,8 +102,8 @@ pub fn parse_folded_line(raw: &str) -> Result<Option<FoldedRecord>, ParseError> 
     let sample_count: u64 = count_trimmed
         .parse()
         .map_err(|_| ParseError::new(format!("Invalid sample count in folded line {raw:?}")))?;
-    if sample_count < 1 {
-        return Err(ParseError::new("sample_count must be >= 1"));
+    if sample_count < min_count {
+        return Err(ParseError::new(format!("sample_count must be >= {min_count}")));
     }
 
     let mut frames: Vec<String> = stack_trimmed
@@ -137,9 +138,24 @@ pub fn parse_folded_line(raw: &str) -> Result<Option<FoldedRecord>, ParseError> 
     }))
 }
 
-fn append_folded_lines(input: &str, out: &mut Vec<FoldedRecord>) -> Result<(), ParseError> {
+/// Parse a single folded-stack line (`[tid:<id>;]frame1;frame2 <count>`).
+/// Returns `Ok(None)` for empty lines and `#` comment lines.
+pub fn parse_folded_line(raw: &str) -> Result<Option<FoldedRecord>, ParseError> {
+    parse_folded_line_with_min(raw, 1)
+}
+
+/// Parse a folded-stack line while allowing zero baseline sample counts (`0`).
+pub fn parse_folded_line_allow_zero(raw: &str) -> Result<Option<FoldedRecord>, ParseError> {
+    parse_folded_line_with_min(raw, 0)
+}
+
+fn append_folded_lines(
+    input: &str,
+    min_count: u64,
+    out: &mut Vec<FoldedRecord>,
+) -> Result<(), ParseError> {
     for line in input.lines() {
-        if let Some(record) = parse_folded_line(line)? {
+        if let Some(record) = parse_folded_line_with_min(line, min_count)? {
             out.push(record);
         }
     }
@@ -149,7 +165,7 @@ fn append_folded_lines(input: &str, out: &mut Vec<FoldedRecord>) -> Result<(), P
 /// Parse multi-line folded-stack input into structured records.
 pub fn parse_folded_lines(input: &str) -> Result<Vec<FoldedRecord>, ParseError> {
     let mut records = Vec::new();
-    append_folded_lines(input, &mut records)?;
+    append_folded_lines(input, 1, &mut records)?;
     Ok(records)
 }
 
@@ -157,7 +173,16 @@ pub fn parse_folded_lines(input: &str) -> Result<Vec<FoldedRecord>, ParseError> 
 pub fn parse_folded_batch(batches: &[String]) -> Result<Vec<FoldedRecord>, ParseError> {
     let mut records = Vec::with_capacity(batches.len());
     for entry in batches {
-        append_folded_lines(entry, &mut records)?;
+        append_folded_lines(entry, 1, &mut records)?;
+    }
+    Ok(records)
+}
+
+/// Parse a batch of folded-stack entries while allowing zero baseline counts (`0`).
+pub fn parse_folded_batch_allow_zero(batches: &[String]) -> Result<Vec<FoldedRecord>, ParseError> {
+    let mut records = Vec::with_capacity(batches.len());
+    for entry in batches {
+        append_folded_lines(entry, 0, &mut records)?;
     }
     Ok(records)
 }
@@ -174,9 +199,10 @@ impl StackCounter {
         Self::default()
     }
 
-    /// Add pre-split frames and sample count into the HashMap.
+    /// Add pre-split frames (including single-frame stacks) into the HashMap cleanly.
     pub fn add_frames(&mut self, frames: &[String], sample_count: u64) -> Result<(), ParseError> {
-        if frames.is_empty() || frames.iter().any(|f| f.trim().is_empty()) {
+        let cleaned: Vec<String> = frames.iter().map(|f| f.trim().to_owned()).collect();
+        if cleaned.is_empty() || cleaned.iter().any(String::is_empty) {
             return Err(ParseError::new(
                 "frames must be a non-empty list of non-empty strings",
             ));
@@ -185,9 +211,10 @@ impl StackCounter {
             return Err(ParseError::new("sample_count must be >= 1"));
         }
 
-        let key = frames.join(";");
-        *self.counts.entry(key).or_insert(0) += sample_count;
-        self.total_samples += sample_count;
+        let key = cleaned.join(";");
+        let entry = self.counts.entry(key).or_insert(0);
+        *entry = entry.saturating_add(sample_count);
+        self.total_samples = self.total_samples.saturating_add(sample_count);
         Ok(())
     }
 
@@ -195,8 +222,9 @@ impl StackCounter {
         let count = records.len();
         for record in records {
             let key = record.frames.join(";");
-            *self.counts.entry(key).or_insert(0) += record.sample_count;
-            self.total_samples += record.sample_count;
+            let entry = self.counts.entry(key).or_insert(0);
+            *entry = entry.saturating_add(record.sample_count);
+            self.total_samples = self.total_samples.saturating_add(record.sample_count);
         }
         count
     }
@@ -210,6 +238,12 @@ impl StackCounter {
     /// Parse and merge a batch slice of folded-stack entries into the counter atomically.
     pub fn add_folded_batch(&mut self, batches: &[String]) -> Result<usize, ParseError> {
         let parsed = parse_folded_batch(batches)?;
+        Ok(self.merge_records(parsed))
+    }
+
+    /// Parse and merge folded-stack batches while allowing zero baseline counts (`0`).
+    pub fn add_folded_batch_allow_zero(&mut self, batches: &[String]) -> Result<usize, ParseError> {
+        let parsed = parse_folded_batch_allow_zero(batches)?;
         Ok(self.merge_records(parsed))
     }
 
@@ -228,7 +262,7 @@ impl StackCounter {
 
     /// Compute aggregated counts and rounded percentages sorted by descending sample count.
     pub fn summarize(&self) -> Vec<StackAggregate> {
-        if self.total_samples == 0 || self.counts.is_empty() {
+        if self.counts.is_empty() {
             return Vec::new();
         }
 
@@ -237,8 +271,12 @@ impl StackCounter {
             .counts
             .iter()
             .map(|(stack, &count)| {
-                let raw_pct = ((count as f64) / total) * 100.0;
-                let pct = round_two_decimals(raw_pct.clamp(0.0, 100.0));
+                let pct = if self.total_samples == 0 {
+                    0.0
+                } else {
+                    let raw_pct = ((count as f64) / total) * 100.0;
+                    round_two_decimals(raw_pct.clamp(0.0, 100.0))
+                };
                 StackAggregate {
                     stack: stack.clone(),
                     sample_count: count,
@@ -267,5 +305,14 @@ pub fn aggregate_folded_lines(input: &str) -> Result<Vec<StackAggregate>, ParseE
 pub fn aggregate_folded_batch(batches: &[String]) -> Result<Vec<StackAggregate>, ParseError> {
     let mut counter = StackCounter::new();
     counter.add_folded_batch(batches)?;
+    Ok(counter.summarize())
+}
+
+/// Convenience helper aggregating batches while preserving zero-count baseline entries (`0.0%`).
+pub fn aggregate_folded_batch_allow_zero(
+    batches: &[String],
+) -> Result<Vec<StackAggregate>, ParseError> {
+    let mut counter = StackCounter::new();
+    counter.add_folded_batch_allow_zero(batches)?;
     Ok(counter.summarize())
 }

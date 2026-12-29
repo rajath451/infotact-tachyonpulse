@@ -16,6 +16,7 @@ import { hasMatchingFrame } from "./utils/telemetrySchema";
 import { downloadStandaloneHtmlReport } from "./utils/exportHtml";
 import { FlameStoreProvider } from "./state/flameStore.jsx";
 import { useFlameActions, useFlameState } from "./state/flameStoreContext.js";
+import exportReportCss from "./styles/export.css?raw";
 import "./styles/flame.css";
 
 const SAMPLE_HANG_DUMPS = [
@@ -244,6 +245,7 @@ function DashboardShell() {
       alerts: alerts ?? [],
       hangDumps,
       flameContainer,
+      embeddedCss: exportReportCss,
     });
   };
 

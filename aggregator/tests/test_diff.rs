@@ -1,10 +1,12 @@
 //! Integration tests verifying Rust differential flamegraph accuracy (Week 3 Day 5, FR-05).
 
 use tachyonpulse_aggregator::diff_engine::{
-    diff_aggregates, diff_folded_strings, diff_folded_trees,
+    diff_aggregates, diff_folded_strings, diff_folded_trees, format_delta_pct,
 };
-use tachyonpulse_aggregator::parser::aggregate_folded_lines;
-
+use tachyonpulse_aggregator::parser::{
+    aggregate_folded_batch_allow_zero, aggregate_folded_lines, StackAggregate,
+};
+use tachyonpulse_aggregator::aggregate_folded_batch_tolerant;
 #[test]
 fn test_identical_trees_even_with_different_total_samples() {
     let baseline = vec![
@@ -126,4 +128,103 @@ fn test_diff_strings_and_aggregates_parity() {
     assert_eq!(str_summary.improvement_count, 1);
     assert_eq!(str_summary.max_regression_pct, 25.0);
     assert_eq!(str_summary.max_improvement_pct, 25.0);
+}
+
+#[test]
+fn test_double_rounding_drift_and_negative_zero_prevented() {
+    // 33.334% -> 33.336% has a raw delta of +0.002%, which must round to 0.0 (unchanged), not +0.01%.
+    let baseline = vec!["main;route_x 33334".to_string(), "main;other 66666".to_string()];
+    let target = vec!["main;route_x 33336".to_string(), "main;other 66664".to_string()];
+    let no_drift = diff_folded_trees(&baseline, &target, 0.0).expect("raw-delta diff failed");
+    let route_x = no_drift
+        .diffs
+        .iter()
+        .find(|d| d.stack == "main;route_x")
+        .expect("route_x should be present");
+    assert_eq!(route_x.baseline_pct, 33.33);
+    assert_eq!(route_x.target_pct, 33.34);
+    assert_eq!(route_x.delta_pct, 0.0);
+    assert_eq!(route_x.status, "unchanged");
+
+    // 33.334% -> 33.332% (-0.002%) must produce +0.0 (not IEEE-754 -0.0).
+    let target_neg = vec!["main;route_x 33332".to_string(), "main;other 66668".to_string()];
+    let no_neg_zero = diff_folded_trees(&baseline, &target_neg, 0.0).expect("neg-zero diff failed");
+    for entry in &no_neg_zero.diffs {
+        assert_eq!(entry.delta_pct, 0.0);
+        assert!(entry.delta_pct.is_sign_positive());
+    }
+
+    assert_eq!(format_delta_pct(12.5), "+12.50%");
+    assert_eq!(format_delta_pct(-5.0), "-5.00%");
+    assert_eq!(format_delta_pct(-0.001), "0.00%");
+    assert_eq!(format_delta_pct(f64::NAN), "0.00%");
+}
+
+#[test]
+fn test_single_frame_stacks_and_empty_vs_populated_trees() {
+    let added = diff_folded_trees(&[], &["  main;;  5".to_string()], 0.0)
+        .expect("empty baseline vs single-frame target failed");
+    assert_eq!(added.regression_count, 1);
+    assert_eq!(added.diffs[0].stack, "main");
+    assert_eq!(added.diffs[0].baseline_pct, 0.0);
+    assert_eq!(added.diffs[0].target_pct, 100.0);
+    assert_eq!(added.diffs[0].delta_pct, 100.0);
+    assert_eq!(format_delta_pct(added.diffs[0].delta_pct), "+100.00%");
+
+    let removed = diff_folded_trees(&["main 10".to_string()], &[], 0.0)
+        .expect("single-frame baseline vs empty target failed");
+    assert_eq!(removed.improvement_count, 1);
+    assert_eq!(removed.diffs[0].delta_pct, -100.0);
+    assert_eq!(format_delta_pct(removed.diffs[0].delta_pct), "-100.00%");
+}
+
+#[test]
+fn test_zero_baseline_counts_allow_zero_diff() {
+    let base_zero = aggregate_folded_batch_allow_zero(&[
+        "main;new_route 0".to_string(),
+        "main;existing 0".to_string(),
+    ])
+    .expect("zero-count baseline should parse cleanly");
+    assert_eq!(base_zero.len(), 2);
+    assert!(base_zero.iter().all(|item| item.sample_count == 0 && item.percentage == 0.0));
+
+    let target = aggregate_folded_lines("main;new_route 75\nmain;existing 25").unwrap();
+    let diffs = diff_aggregates(&base_zero, &target);
+    assert_eq!(diffs.len(), 2);
+    assert_eq!(diffs[0].stack, "main;new_route");
+    assert_eq!(diffs[0].delta_pct, 75.0);
+    assert_eq!(diffs[0].status, "regression");
+    assert_eq!(format_delta_pct(diffs[0].delta_pct), "+75.00%");
+    assert_eq!(diffs[1].stack, "main;existing");
+    assert_eq!(diffs[1].delta_pct, 25.0);
+    assert_eq!(format_delta_pct(diffs[1].delta_pct), "+25.00%");
+}
+
+#[test]
+fn test_tolerant_partial_read_recovery_and_clamp_safety() {
+    let report = aggregate_folded_batch_tolerant(&[
+        "tid:1;api;ok 8\nbroken_partial_line".to_string(),
+        "api;health 2".to_string(),
+    ]);
+    assert_eq!(report.accepted_lines, 2);
+    assert_eq!(report.skipped_lines, 1);
+    assert_eq!(report.sample_errors.len(), 1);
+    assert_eq!(report.aggregates[0].stack, "api;ok");
+    assert_eq!(report.aggregates[0].percentage, 80.0);
+
+    let weird_base = vec![StackAggregate {
+        stack: "weird".to_string(),
+        sample_count: 0,
+        percentage: 180.0,
+    }];
+    let nan_target = vec![StackAggregate {
+        stack: "weird".to_string(),
+        sample_count: 0,
+        percentage: f64::NAN,
+    }];
+    let clamped = diff_aggregates(&weird_base, &nan_target);
+    assert_eq!(clamped[0].baseline_pct, 100.0);
+    assert_eq!(clamped[0].target_pct, 0.0);
+    assert_eq!(clamped[0].delta_pct, -100.0);
+    assert_eq!(clamped[0].status, "improvement");
 }

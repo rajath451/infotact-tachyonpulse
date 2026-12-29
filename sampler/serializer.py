@@ -73,7 +73,7 @@ def decode_batch(line):
 def decode_stream(lines):
     """Parse many NDJSON lines back into (stack, count) pairs.
 
-    Skips blank lines and stops cleanly on ``{"type": "stream_end"}`` markers.
+    Skips blank lines and stops cleanly on ``{"type": "window_end"}`` markers.
     """
     pairs = []
     for line in lines:
@@ -81,9 +81,9 @@ def decode_stream(lines):
         if not stripped:
             continue
         parsed = json.loads(stripped)
-        if isinstance(parsed, dict) and parsed.get("type") == "stream_end":
+        if isinstance(parsed, dict) and parsed.get("type") in ("window_end", "stream_end"):
             break
-        if not isinstance(parsed, dict) or parsed.get("type") != "batch" or "samples" not in parsed:
+        if isinstance(parsed, dict) and parsed.get("type") != "batch" or not isinstance(parsed, dict) or "samples" not in parsed:
             raise ValueError("Not a valid batch line")
         for stack, count in parsed["samples"]:
             pairs.append((stack, count))

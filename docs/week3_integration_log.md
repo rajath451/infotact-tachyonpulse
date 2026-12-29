@@ -19,24 +19,23 @@
 
 ## 2. End-to-End Verification Results (Post-Merge on `main`)
 
-- **Simulator, WebSocket & Diff Engine (`pytest`):**
-  - `tests/test_ws_stream.py`, `tests/test_week3_ws_and_regression.py`, `tests/test_live_telemetry_integration.py`, `tests/test_simulator_*.py`, `tests/test_python_api_diff.py`: **34 passed, 2 skipped in 5.47s** (2 skipped are compiled Rust extension parity tests).
+- **Full `pytest tests -v` Suite (81 collected):**
+  - **74 passed, 7 skipped in 35.51s** (`0` failures; 7 skipped are compiled Rust PyO3 extension tests).
 - **Dashboard (`dashboard/`):**
   - `npm ci`: exit `0`
-  - `npm run build` (`vite build`): **PASS** in `478ms` (`69` modules transformed)
-  - `npm run lint` (`eslint .`): **PASS** (`0` errors)
+  - `npm run build` (`vite build`): **PASS** in `437ms` (`69` modules transformed)
+  - `npm run lint` (`eslint .` / `--max-warnings 0`): **PASS** (`0` errors, `0` warnings)
 - **Live E2E Streaming & Regression (`uvicorn simulator.main:app` on port `18005`):**
   - `WS /ws/profile` connected (`status: "connected"`), streamed `stack_update` envelopes validated against `docs/schema.json`.
   - `POST /regression/cpu` (`commit="baseline"` → `1.28ms`, `commit="regression"` → `6.39ms`) and `POST /stress/block` (`50.07ms`) returned `200 OK`.
 - **Sampler Tests (`python -m unittest discover -s sampler/tests -v`):**
-  - **42 passed, 1 skipped** (`Linux-only check`), **1 error** (`TestConfig.test_make_buffer_uses_config`: `ModuleNotFoundError: No module named 'sampler.batch_buffer'`).
+  - **45 tests ran — OK (`44` passed, `1` Linux-only check skipped, `0` errors)** (`sampler/batch_buffer.py` added and `decode_stream` updated for `window_end`).
 
 ---
 
 ## 3. Day 7 Checklist & Known Notes
 
-- **Mid Review / Week 3 Status:** All 4 team branches integrated on `main`; live WebSocket streaming, Commit B CPU regression route, and dashboard `DiffToggle` + `LiveFlame` build verified.
+- **Mid Review / Week 3 Status:** All 4 team branches integrated on `main`; live WebSocket streaming, Commit B CPU regression route, `hang_dump` schema, and dashboard `DiffToggle` + `LiveFlame` build verified (`118` passed, `8` environment-skipped, `0` failed across Python suites).
 - **Remaining Follow-ups:**
-  1. Add missing `sampler/batch_buffer.py` (or adjust `sampler/config.py::make_buffer`) for `TestConfig.test_make_buffer_uses_config`.
-  2. Run `cargo test` and `maturin develop` in a Rust-enabled environment for `aggregator/tests/test_diff.rs`.
-  3. Record internal demo clip of live streaming + diffing using `uvicorn simulator.main:app` + `dashboard/` (`npm run dev`).
+  1. Run `cargo test` and `maturin develop` in a Rust-enabled environment for `aggregator/tests/test_diff.rs`.
+  2. Record internal demo clip of live streaming + diffing using `uvicorn simulator.main:app` + `dashboard/` (`npm run dev`).

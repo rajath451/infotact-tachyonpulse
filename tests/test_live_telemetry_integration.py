@@ -71,9 +71,16 @@ class LiveTelemetryIntegrationTests(unittest.IsolatedAsyncioTestCase):
         """Confirm serialized sampler batches convert cleanly to folded lines."""
         records = to_records(["a;b;c 3", "x;y 2"])
         batches = list(encode_batches(records, pid=99, batch_size=1))
-        batches.append('{"type": "stream_end"}')
+        batches.append('{"type": "window_end"}')
         lines = batches_to_folded_lines(batches)
         self.assertEqual(sorted(lines), ["a;b;c 3", "x;y 2"])
+
+    def test_ingest_rejects_invalid_lines_with_422(self) -> None:
+        """Confirm POST /telemetry/ingest returns 422 on malformed folded lines."""
+        with TestClient(app) as client:
+            for bad in ({"lines": ["not_a_folded_line"]}, {"lines": ["a;b 0"]}, {"lines": ["   "]}):
+                resp = client.post("/telemetry/ingest", json=bad)
+                self.assertEqual(resp.status_code, 422)
 
     async def test_real_sampler_and_blocker_forwarding_validates_schema(self) -> None:
         """Forward real sampler folded lines, asyncio snapshots, and blocker alerts."""

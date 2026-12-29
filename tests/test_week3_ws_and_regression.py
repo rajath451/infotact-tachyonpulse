@@ -7,7 +7,7 @@ import time
 from typing import Any
 import unittest
 
-from fastapi.routing import APIRoute, APIWebSocketRoute
+from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator, FormatChecker
 from pydantic import ValidationError
 
@@ -56,14 +56,17 @@ class Week3WsAndRegressionTests(unittest.IsolatedAsyncioTestCase):
         cls.validator = Draft202012Validator(schema, format_checker=FormatChecker())
 
     def test_week3_routes_registered(self) -> None:
-        """Confirm /ws/profile, /regression/cpu, and /regression/status are registered."""
-        rest_paths = {r.path for r in app.routes if isinstance(r, APIRoute)}
-        ws_paths = {r.path for r in app.routes if isinstance(r, APIWebSocketRoute)}
-
-        self.assertIn("/ws/profile", ws_paths)
-        self.assertIn("/regression/cpu", rest_paths)
-        self.assertIn("/regression/status", rest_paths)
+        """Confirm /regression/* in OpenAPI paths and /ws/profile via TestClient."""
+        paths = app.openapi().get("paths", {})
+        self.assertIn("/regression/cpu", paths)
+        self.assertIn("/regression/status", paths)
         self.assertEqual(BROADCAST_INTERVAL_SECONDS, 2.0)
+
+        with TestClient(app) as client:
+            with client.websocket_connect("/ws/profile") as ws:
+                msg = ws.receive_json()
+                self.validator.validate(msg)
+                self.assertEqual(msg["event"], "status")
 
     def test_regression_request_validation_bounds(self) -> None:
         """Confirm RegressionRequest enforces iteration and multiplier bounds."""

@@ -46,9 +46,9 @@ class TestSerializer(unittest.TestCase):
         with self.assertRaises(ValueError):
             ser.decode_batch('{"type": "other"}')
 
-    def test_decode_stream_handles_stream_end(self):
+    def test_decode_stream_handles_window_end(self):
         batches = list(ser.encode_batches(self.records, pid=1, batch_size=2))
-        batches.append('{"type": "stream_end", "seq": 2}')
+        batches.append('{"type": "window_end", "seq": 2}')
         pairs = ser.decode_stream(batches)
         self.assertEqual(sorted(pairs), sorted((r[fmt.KEY_STACK], r[fmt.KEY_COUNT]) for r in self.records))
 

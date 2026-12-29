@@ -20,10 +20,11 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from aggregator.profiler_session import ProfilerSession
 from aggregator.telemetry_streamer import TelemetryStreamer
+from sampler.formatter import parse_folded_line
 from sampler.serializer import decode_batch
 
 logger = logging.getLogger(__name__)
@@ -50,11 +51,11 @@ def batches_to_folded_lines(batches: list[str | dict[str, Any]]) -> list[str]:
             if not stripped:
                 continue
             parsed = json.loads(stripped)
-            if isinstance(parsed, dict) and parsed.get("type") == "stream_end":
+            if isinstance(parsed, dict) and parsed.get("type") in ("window_end", "stream_end"):
                 continue
             batch = decode_batch(stripped)
         elif isinstance(raw, dict):
-            if raw.get("type") == "stream_end":
+            if raw.get("type") in ("window_end", "stream_end"):
                 continue
             if raw.get("type") != "batch" or "samples" not in raw:
                 raise ValueError("Not a valid batch dict")
@@ -80,6 +81,16 @@ class ExternalFoldedIngestRequest(BaseModel):
         max_length=500,
         description="Serialized sampler NDJSON batch strings or batch dicts.",
     )
+
+    @field_validator("lines")
+    @classmethod
+    def _validate_folded_lines(cls, value: list[str]) -> list[str]:
+        for idx, line in enumerate(value):
+            if not isinstance(line, str) or parse_folded_line(line) is None:
+                raise ValueError(
+                    f"Invalid folded-stack line at index {idx}: expected 'frame_a;frame_b <positive_int>'."
+                )
+        return value
 
     @model_validator(mode="after")
     def _require_lines_or_batches(self) -> "ExternalFoldedIngestRequest":

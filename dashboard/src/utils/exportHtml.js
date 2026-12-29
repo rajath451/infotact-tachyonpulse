@@ -7,6 +7,10 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function sanitizeStyleText(cssText) {
+  return String(cssText ?? "").replace(/<\/style/gi, "<\\/style");
+}
+
 function formatTimestamp(isoString) {
   const date = isoString ? new Date(isoString) : new Date();
   if (Number.isNaN(date.getTime())) return String(isoString ?? "N/A");
@@ -232,7 +236,11 @@ export function buildStandaloneHtmlReport({
           )
           .join("");
 
-  const styles = (embeddedCss && embeddedCss.trim()) || buildFallbackStyles();
+  const rawStyles =
+    typeof embeddedCss === "string" && embeddedCss.trim()
+      ? embeddedCss
+      : buildFallbackStyles();
+  const styles = sanitizeStyleText(rawStyles);
 
   return `<!doctype html>
 <html lang="en">

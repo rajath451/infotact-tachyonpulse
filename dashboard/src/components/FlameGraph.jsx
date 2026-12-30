@@ -119,6 +119,7 @@ const FlameGraph = forwardRef(function FlameGraph(
   },
   ref
 ) {
+  const sectionRef = useRef(null);
   const containerRef = useRef(null);
   const chartRef = useRef(null);
   const [selectedFrame, setSelectedFrame] = useState(null);
@@ -181,28 +182,39 @@ const FlameGraph = forwardRef(function FlameGraph(
   }));
 
   useEffect(() => {
-    const el = containerRef.current;
+    const el = sectionRef.current;
     if (!el) return;
 
+    let rafId = null;
     const updateWidth = () => {
-      const measured = el.clientWidth;
+      const measured = el.clientWidth - 32; // account for section horizontal padding (16px * 2)
       if (measured > 0) {
-        setContainerWidth(Math.max(measured, 320));
+        const nextWidth = Math.max(measured, 320);
+        setContainerWidth((prev) => (Math.abs(prev - nextWidth) < 2 ? prev : nextWidth));
       }
+    };
+
+    const scheduleWidth = () => {
+      if (rafId != null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(updateWidth);
     };
 
     updateWidth();
 
     if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(() => {
-        updateWidth();
-      });
+      const observer = new ResizeObserver(scheduleWidth);
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        if (rafId != null) cancelAnimationFrame(rafId);
+      };
     }
 
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
+    window.addEventListener("resize", scheduleWidth);
+    return () => {
+      window.removeEventListener("resize", scheduleWidth);
+      if (rafId != null) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
@@ -222,7 +234,7 @@ const FlameGraph = forwardRef(function FlameGraph(
       .width(containerWidth)
       .cellHeight(22)
       .inverted(true)
-      .transitionDuration(250)
+      .transitionDuration(180)
       .selfValue(false)
       .onClick((node) => {
         setSelectedFrame({
@@ -253,13 +265,21 @@ const FlameGraph = forwardRef(function FlameGraph(
     chartRef.current = chart;
     d3.select(el).datum(tree).call(chart);
 
-    const count = highlightFlamegraphFrame(el, selectedAlert);
-    setMatchedNodeCount(count);
-    applySearchHighlight(el, searchQuery, activeSearchMatch?.name ?? null);
-
     return () => {
       d3.select(el).selectAll("*").remove();
     };
+  }, [tree, containerWidth, stackView]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || tree.value === 0) {
+      setMatchedNodeCount(0);
+      return;
+    }
+
+    const count = highlightFlamegraphFrame(el, selectedAlert);
+    setMatchedNodeCount(count);
+    applySearchHighlight(el, searchQuery, activeSearchMatch?.name ?? null);
   }, [tree, containerWidth, stackView, selectedAlert, searchQuery, activeSearchMatch]);
 
   const viewLabel = stackView === "thread" ? "OS Thread" : "Async Await-Chain";
@@ -267,11 +287,13 @@ const FlameGraph = forwardRef(function FlameGraph(
 
   return (
     <section
+      ref={sectionRef}
       style={{
         border: "1px solid #e2e8f0",
         borderRadius: 8,
         padding: 16,
         background: "#ffffff",
+        overflowAnchor: "none",
       }}
     >
       <div
@@ -340,28 +362,56 @@ const FlameGraph = forwardRef(function FlameGraph(
         </div>
       )}
 
-      {hoveredFrame && (
-        <div
-          style={{
-            marginBottom: 10,
-            padding: "6px 10px",
-            borderRadius: 6,
-            background: "#f8fafc",
-            border: "1px solid #cbd5e1",
-            fontSize: 12,
-            color: "#0f172a",
-          }}
-        >
-          <strong>{hoveredFrame.name}</strong> — {hoveredFrame.value} samples ({hoveredFrame.percent}%)
-        </div>
-      )}
+      {/* Fixed-height hover readout prevents layout shift across Async & OS Thread views */}
+      <div
+        aria-live="polite"
+        style={{
+          height: 32,
+          marginBottom: 10,
+          padding: "0 10px",
+          borderRadius: 6,
+          background: "#f8fafc",
+          border: "1px solid #cbd5e1",
+          fontSize: 12,
+          color: hoveredFrame ? "#0f172a" : "#64748b",
+          display: "flex",
+          alignItems: "center",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {hoveredFrame ? (
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+            <strong>{hoveredFrame.name}</strong> — {hoveredFrame.value} samples ({hoveredFrame.percent}%)
+          </span>
+        ) : (
+          "Hover a flame frame to inspect sample count and share"
+        )}
+      </div>
 
-      {selectedFrame && (
-        <p style={{ margin: "0 0 12px", fontSize: 13, color: "#0f172a" }}>
-          Inspected: <strong>{selectedFrame.name}</strong> — {selectedFrame.value} samples
-          {selectedFrame.percent ? ` (${selectedFrame.percent}%)` : ""}
-        </p>
-      )}
+      {/* Fixed-height inspected readout so clicking a frame does not shift the SVG */}
+      <div
+        style={{
+          minHeight: 24,
+          marginBottom: 10,
+          fontSize: 13,
+          color: selectedFrame ? "#0f172a" : "transparent",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+        aria-hidden={!selectedFrame}
+      >
+        {selectedFrame ? (
+          <>
+            Inspected: <strong>{selectedFrame.name}</strong> — {selectedFrame.value} samples
+            {selectedFrame.percent ? ` (${selectedFrame.percent}%)` : ""}
+          </>
+        ) : (
+          "Inspected placeholder"
+        )}
+      </div>
 
       {tree.value === 0 ? (
         <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
@@ -374,9 +424,10 @@ const FlameGraph = forwardRef(function FlameGraph(
           onMouseLeave={() => setHoveredFrame(null)}
           style={{
             width: "100%",
-            maxHeight: 420,
+            height: 420,
             overflowX: "auto",
             overflowY: "auto",
+            overflowAnchor: "none",
           }}
         />
       )}

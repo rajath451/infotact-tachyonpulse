@@ -380,3 +380,26 @@
   border-bottom-left-radius: 6px;
   border-bottom-right-radius: 6px;
 }
+
+/* Prevent hover jitter on d3-flame-graph SVG rects and tooltips */
+.d3-flame-graph rect {
+  transform: none;
+  will-change: auto;
+  transition: opacity 120ms ease, stroke 120ms ease;
+}
+
+.d3-flame-graph rect:hover {
+  opacity: 0.9;
+}
+
+.d3-flame-graph-label {
+  pointer-events: none;
+}
+
+.d3-flame-graph-tip {
+  pointer-events: none;
+  max-width: 420px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

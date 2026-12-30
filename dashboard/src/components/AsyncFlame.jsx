@@ -46,7 +46,14 @@ const AsyncFlame = forwardRef(function AsyncFlame(
   }, [aggregates, stackView]);
 
   return (
-    <div data-stack-view={stackView} data-palette={activePalette.join(",")}>
+    <div
+      data-stack-view={stackView}
+      data-palette={activePalette.join(",")}
+      style={{
+        overflowAnchor: "none",
+        minHeight: 460,
+      }}
+    >
       <FlameGraph
         ref={ref}
         aggregates={viewFilteredAggregates}

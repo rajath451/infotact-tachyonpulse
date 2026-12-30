@@ -54,6 +54,41 @@ const SAMPLE_HANG_DUMPS = [
   },
 ];
 
+const ACTION_BTN_BASE = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  padding: "7px 14px",
+  borderRadius: 8,
+  fontSize: 13,
+  fontWeight: 600,
+  lineHeight: 1.2,
+  cursor: "pointer",
+  transition:
+    "background-color 140ms ease, border-color 140ms ease, color 140ms ease",
+};
+
+const ACTION_BTN_STYLES = {
+  secondary: {
+    ...ACTION_BTN_BASE,
+    background: "#f8fafc",
+    color: "#0f172a",
+    border: "1px solid #cbd5e1",
+  },
+  amber: {
+    ...ACTION_BTN_BASE,
+    background: "#fffbeb",
+    color: "#92400e",
+    border: "1px solid #fcd34d",
+  },
+  primary: {
+    ...ACTION_BTN_BASE,
+    background: "#0f172a",
+    color: "#ffffff",
+    border: "1px solid #0f172a",
+  },
+};
+
 function inferStackView(entry) {
   if (entry?.view_type === "async" || entry?.view_type === "thread") {
     return entry.view_type;
@@ -278,11 +313,12 @@ function DashboardShell() {
             ) : null}
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             {!useMock ? (
               <button
                 type="button"
                 onClick={connectionState === "disconnected" ? connect : disconnect}
+                style={ACTION_BTN_STYLES.secondary}
               >
                 {connectionState === "disconnected" ? "Reconnect WS" : "Disconnect WS"}
               </button>
@@ -290,18 +326,21 @@ function DashboardShell() {
             <button
               type="button"
               onClick={() => setShowLiveStream((prev) => !prev)}
+              style={ACTION_BTN_STYLES.secondary}
             >
               {showLiveStream ? "Hide Live Stream" : "Show Live Stream"}
             </button>
             <button
               type="button"
               onClick={handleLoadSampleHangDump}
+              style={ACTION_BTN_STYLES.amber}
             >
               Load Sample Hang Dump
             </button>
             <button
               type="button"
               onClick={handleExportHtml}
+              style={ACTION_BTN_STYLES.primary}
             >
               Export HTML Report
             </button>

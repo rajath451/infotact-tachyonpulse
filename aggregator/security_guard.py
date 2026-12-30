@@ -35,10 +35,11 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
     }
 )
 
+# Matches prefixed names too (access_token, db_password) and the scheme in "Bearer <token>".
 _SECRET_INLINE_RE = re.compile(
-    r"(?i)\b(password|passwd|secret|token|api_key|authorization)\s*([=:])\s*([^\s,;]+)"
+    r"(?i)([\w-]*(?:password|passwd|secret|token|api[_-]?key|authorization)s?)"
+    r"[\"']?\s*([=:])\s*(?:(?:bearer|basic)\s+)?([^\s,;]+)"
 )
-
 
 class SecurityGuardError(RuntimeError):
     """Raised when OS privilege checks disallow safe profiler attachment."""
@@ -53,11 +54,20 @@ def _is_sensitive_key(key: str) -> bool:
         for marker in ("password", "secret", "token", "api_key", "credential", "f_locals")
     )
 
-
 def sanitize_text(value: str) -> str:
     """Redact inline key=value secrets if present in stack or message strings."""
-    return _SECRET_INLINE_RE.sub(r"\1\2[REDACTED]", value)
 
+    def _redact(match: re.Match[str]) -> str:
+        # Keep "auth.py:refresh_token:88" intact: that is a file:function:line frame label.
+        is_frame_label = (
+            match.start() > 0
+            and value[match.start() - 1] == ":"
+            and match.group(2) == ":"
+            and match.group(3).isdigit()
+        )
+        return match.group(0) if is_frame_label else f"{match.group(1)}{match.group(2)}[REDACTED]"
+
+    return _SECRET_INLINE_RE.sub(_redact, value)
 
 def strip_local_variables(payload: Any) -> Any:
     """Return a deep copy of payload with local variables and secret keys stripped (NFR-05)."""

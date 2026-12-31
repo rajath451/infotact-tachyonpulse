@@ -68,3 +68,9 @@ dashboard/
 │   │   └── telemetrySchema.js   # Payload validation and normalization
 │   └── App.jsx
 └── package.json
+
+## Screenshots
+
+- Live dashboard & severity filters: `../docs/screenshots/dashboard_live.png`
+- Hung-Dump Viewer (`async_tasks` & `threads`): `../docs/screenshots/hang_viewer.png`
+- Exported HTML report print preview: `../docs/screenshots/report-print-preview.png`

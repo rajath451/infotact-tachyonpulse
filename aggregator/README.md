@@ -119,10 +119,10 @@ cd ..
 ```powershell
 # Rust unit, integration & clippy checks (16 tests: 1 in lib.rs + 6 in test_counter.rs + 9 in test_diff.rs)
 cd aggregator
-cargo test --lib --offline
-cargo test --tests --offline
-cargo clippy --tests --offline
-maturin develop --release --offline
+cargo test --lib
+cargo test --tests
+cargo clippy --tests
+maturin develop --release
 cd ..
 
 # Member 2 Python/PyO3, blocker, security & Week 3/4 parity suite

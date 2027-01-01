@@ -91,12 +91,13 @@ fn normalize_zero(value: f64) -> f64 {
     }
 }
 
-/// Format a normalized diff percentage with an explicit `+%` / `-%` sign (`FR-05`).
+/// Format a normalized diff percentage (`-100.0..=100.0`) with an explicit `+%` / `-%` sign (`FR-05`).
 pub fn format_delta_pct(delta_pct: f64) -> String {
     if !delta_pct.is_finite() {
-        return "0.00%".to_owned();
+        return "N/A".to_owned();
     }
-    let rounded = normalize_zero(round_two_decimals(delta_pct));
+    let clamped = delta_pct.clamp(-100.0, 100.0);
+    let rounded = normalize_zero(round_two_decimals(clamped));
     if rounded > 0.0 {
         format!("+{rounded:.2}%")
     } else if rounded < 0.0 {

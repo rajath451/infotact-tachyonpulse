@@ -109,6 +109,7 @@ function DashboardShell() {
   const [showLiveStream, setShowLiveStream] = useState(true);
   const [diffEnabled, setDiffEnabled] = useState(false);
   const [selectedAlertState, setSelectedAlertState] = useState(null);
+  const [isExportingHtml, setIsExportingHtml] = useState(false);
   const flameGraphRef = useRef(null);
 
   const telemetry = useTelemetry();
@@ -245,11 +246,11 @@ function DashboardShell() {
     flameGraphRef.current?.resetZoom?.();
   }, []);
 
-  const handleResetZoom = () => {
-    flameGraphRef.current?.resetZoom();
+  const handleResetZoom = useCallback(() => {
+    flameGraphRef.current?.resetZoom?.();
     setSelectedAlertState(null);
     setActiveSearchMatchIndex(0);
-  };
+  }, []);
 
   const handleSelectLiveFrame = (item) => {
     if (!item?.stack) return;
@@ -262,27 +263,32 @@ function DashboardShell() {
     receiveHangDump(SAMPLE_HANG_DUMPS[0]);
   };
 
-  const handleExportHtml = () => {
-    const flameContainer =
-      document.querySelector('[data-flamegraph-container="true"]') ??
-      flameGraphRef.current?.containerEl ??
-      document.querySelector(".d3-flame-graph") ??
-      document.querySelector("[data-stack-view] svg") ??
-      null;
+  const handleExportHtml = useCallback(() => {
+    setIsExportingHtml(true);
+    try {
+      const flameContainer =
+        document.querySelector('[data-flamegraph-container="true"]') ??
+        flameGraphRef.current?.containerEl ??
+        document.querySelector(".d3-flame-graph") ??
+        document.querySelector("[data-stack-view] svg") ??
+        null;
 
-    downloadStandaloneHtmlReport({
-      pid: pid ?? "N/A",
-      mode,
-      stackView,
-      source: useMock ? "mock" : "live",
-      searchQuery,
-      aggregates: visibleAggregates,
-      alerts: alerts ?? [],
-      hangDumps,
-      flameContainer,
-      embeddedCss: exportReportCss,
-    });
-  };
+      downloadStandaloneHtmlReport({
+        pid: pid ?? "N/A",
+        mode,
+        stackView,
+        source: useMock ? "mock" : "live",
+        searchQuery,
+        aggregates: visibleAggregates,
+        alerts: alerts ?? [],
+        hangDumps,
+        flameContainer,
+        embeddedCss: exportReportCss,
+      });
+    } finally {
+      setIsExportingHtml(false);
+    }
+  }, [alerts, hangDumps, mode, pid, searchQuery, stackView, useMock, visibleAggregates]);
 
   return (
     <main style={{ maxWidth: 1180, margin: "0 auto", padding: 24, fontFamily: "system-ui, sans-serif" }}>
@@ -326,6 +332,7 @@ function DashboardShell() {
             <button
               type="button"
               onClick={() => setShowLiveStream((prev) => !prev)}
+              aria-pressed={showLiveStream}
               style={ACTION_BTN_STYLES.secondary}
             >
               {showLiveStream ? "Hide Live Stream" : "Show Live Stream"}
@@ -340,9 +347,11 @@ function DashboardShell() {
             <button
               type="button"
               onClick={handleExportHtml}
+              disabled={isExportingHtml}
+              aria-busy={isExportingHtml}
               style={ACTION_BTN_STYLES.primary}
             >
-              Export HTML Report
+              {isExportingHtml ? "Exporting..." : "Export HTML Report"}
             </button>
           </div>
         </div>

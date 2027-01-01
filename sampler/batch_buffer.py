@@ -1,66 +1,65 @@
-"""Thread-safe batch buffer for sampler records."""
-
+"""Non-blocking batch buffer that flushes stack samples on a fixed cadence."""
 import threading
-import time
-from typing import Any, Callable
 
 
 class BatchBuffer:
-    """Buffers items and flushes them when max_items or interval is reached."""
+    """add() never waits on the consumer. A background thread flushes."""
 
-    def __init__(
-        self,
-        flush_fn: Callable[[list[Any]], Any],
-        max_items: int = 1000,
-        interval: float = 2.0,
-    ) -> None:
-        if max_items <= 0:
-            raise ValueError("max_items must be > 0")
-        if interval <= 0:
-            raise ValueError("interval must be > 0")
-
+    def __init__(self, flush_fn, max_items=10000, interval=1.0):
+        if max_items <= 0 or interval <= 0:
+            raise ValueError("max_items and interval must be greater than 0")
         self._flush_fn = flush_fn
-        self.max_items = int(max_items)
-        self.interval = float(interval)
-        self._items: list[Any] = []
-        self._last_flush = time.monotonic()
+        self.max_items = max_items
+        self.interval = interval
+        self._items = []
         self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread = None
+        self.dropped = 0
+        self.errors = 0
+        self.flushed = 0
 
-    @property
-    def size(self) -> int:
-        """Return the number of currently buffered items."""
+    def add(self, lines):
+        """Queue lines. If over capacity, drop the oldest and count them."""
+        with self._lock:
+            self._items.extend(lines)
+            extra = len(self._items) - self.max_items
+            if extra > 0:
+                del self._items[:extra]
+                self.dropped += extra
+
+    def pending(self):
         with self._lock:
             return len(self._items)
 
-    def add(self, item: Any) -> bool:
-        """Add an item and flush automatically if size or interval threshold is met."""
-        to_flush: list[Any] | None = None
+    def flush(self):
+        """Send everything queued. Returns items sent. Never raises."""
         with self._lock:
-            self._items.append(item)
-            elapsed = time.monotonic() - self._last_flush
-            if len(self._items) >= self.max_items or elapsed >= self.interval:
-                to_flush = self._items
-                self._items = []
-                self._last_flush = time.monotonic()
+            batch, self._items = self._items, []
+        if not batch:
+            return 0
+        try:
+            self._flush_fn(batch)
+        except Exception:
+            self.errors += 1
+            return 0
+        self.flushed += len(batch)
+        return len(batch)
 
-        if to_flush is not None:
-            self._flush_fn(to_flush)
-            return True
-        return False
+    def _run(self):
+        while not self._stop.wait(self.interval):
+            self.flush()
 
-    def flush(self) -> int:
-        """Flush all currently buffered items immediately and return the count flushed."""
-        with self._lock:
-            if not self._items:
-                self._last_flush = time.monotonic()
-                return 0
-            to_flush = self._items
-            self._items = []
-            self._last_flush = time.monotonic()
+    def start(self):
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
 
-        self._flush_fn(to_flush)
-        return len(to_flush)
-
-    def close(self) -> int:
-        """Flush any remaining buffered items on shutdown."""
-        return self.flush()
+    def stop(self):
+        """Stop the thread, then flush whatever is left."""
+        self._stop.set()
+        if self._thread:
+            self._thread.join(timeout=self.interval + 5)
+        self.flush()

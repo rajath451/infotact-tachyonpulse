@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 
 export const MAX_HISTORY = 30;
 export const MAX_ALERTS = 100;
+export const MAX_HANG_DUMPS = 25;
 export const ALERT_DEDUPE_WINDOW_MS = 2000;
 
 export const FLAME_ACTIONS = {
@@ -12,6 +13,8 @@ export const FLAME_ACTIONS = {
   FRAME_RECEIVED: "FRAME_RECEIVED",
   ALERT_RECEIVED: "ALERT_RECEIVED",
   CLEAR_ALERTS: "CLEAR_ALERTS",
+  HANG_DUMP_RECEIVED: "HANG_DUMP_RECEIVED",
+  CLEAR_HANG_DUMPS: "CLEAR_HANG_DUMPS",
   TOGGLE_DIFF_MODE: "TOGGLE_DIFF_MODE",
   RESET_STREAM: "RESET_STREAM",
 };
@@ -24,6 +27,7 @@ export const initialFlameState = {
   previousAggregates: [],
   history: [],
   alerts: [],
+  hangDumps: [],
   diffMode: false,
   lastSeq: 0,
   lastUpdatedAt: null,
@@ -142,6 +146,59 @@ function mergeAlerts(existingAlerts = [], incomingAlerts = [], maxAlerts = MAX_A
   }
 
   return merged;
+}
+
+function normalizeHangDump(rawDump, fallbackPid = null, fallbackTimestamp = null) {
+  if (!rawDump || typeof rawDump !== "object") return null;
+
+  const envelopeTimestamp = rawDump.timestamp ?? fallbackTimestamp ?? null;
+  const payload =
+    rawDump.event === "hang_dump" && rawDump.data && typeof rawDump.data === "object"
+      ? rawDump.data
+      : rawDump.payload && typeof rawDump.payload === "object"
+        ? rawDump.payload
+        : rawDump;
+
+  if (!payload || typeof payload !== "object") return null;
+
+  const threads = Array.isArray(payload.threads) ? payload.threads : [];
+  const asyncTasks = Array.isArray(payload.async_tasks) ? payload.async_tasks : [];
+  const pid = payload.pid ?? rawDump.pid ?? fallbackPid ?? "N/A";
+  const timestamp = payload.timestamp ?? payload.captured_at ?? envelopeTimestamp ?? null;
+  const id = String(
+    payload.dump_id ?? payload.id ?? rawDump.id ?? `${pid}-${timestamp ?? "snapshot"}`
+  );
+
+  return {
+    ...payload,
+    id,
+    type: String(payload.type ?? "hang_dump"),
+    pid,
+    reason: String(payload.reason ?? "Health-check timeout"),
+    timestamp,
+    thread_count:
+      typeof payload.thread_count === "number" ? payload.thread_count : threads.length,
+    async_task_count:
+      typeof payload.async_task_count === "number" ? payload.async_task_count : asyncTasks.length,
+    threads,
+    async_tasks: asyncTasks,
+  };
+}
+
+function getHangDumpKey(dump) {
+  if (!dump || typeof dump !== "object") return null;
+  if (dump.id != null) return `id:${String(dump.id)}`;
+  return `${dump.pid ?? "na"}:${dump.timestamp ?? ""}:${dump.reason ?? ""}`;
+}
+
+function mergeHangDumps(existingDumps = [], incomingDump, maxDumps = MAX_HANG_DUMPS) {
+  if (!incomingDump) return existingDumps;
+  const incomingKey = getHangDumpKey(incomingDump);
+  const filteredExisting = incomingKey
+    ? existingDumps.filter((d) => getHangDumpKey(d) !== incomingKey)
+    : existingDumps;
+
+  return [incomingDump, ...filteredExisting].slice(0, maxDumps);
 }
 
 function buildHistorySnapshot({ seq, timestamp, pid, aggregates, mode }) {
@@ -329,6 +386,18 @@ export function flameReducer(state, action) {
 
     case FLAME_ACTIONS.CLEAR_ALERTS:
       return { ...state, alerts: [] };
+
+    case FLAME_ACTIONS.HANG_DUMP_RECEIVED: {
+      const normalized = normalizeHangDump(action.payload, state.pid, state.lastUpdatedAt);
+      if (!normalized) return state;
+      return {
+        ...state,
+        hangDumps: mergeHangDumps(state.hangDumps, normalized),
+      };
+    }
+
+    case FLAME_ACTIONS.CLEAR_HANG_DUMPS:
+      return { ...state, hangDumps: [] };
 
     case FLAME_ACTIONS.TOGGLE_DIFF_MODE:
       return {

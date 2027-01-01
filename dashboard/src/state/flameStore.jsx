@@ -25,6 +25,10 @@ export function FlameStoreProvider({ children }) {
       receiveAlert: (alert) =>
         dispatch({ type: FLAME_ACTIONS.ALERT_RECEIVED, payload: alert }),
       clearAlerts: () => dispatch({ type: FLAME_ACTIONS.CLEAR_ALERTS }),
+      receiveHangDump: (hangDump) =>
+        dispatch({ type: FLAME_ACTIONS.HANG_DUMP_RECEIVED, payload: hangDump }),
+      clearHangDumps: () =>
+        dispatch({ type: FLAME_ACTIONS.CLEAR_HANG_DUMPS }),
       toggleDiffMode: (value) =>
         dispatch({ type: FLAME_ACTIONS.TOGGLE_DIFF_MODE, payload: value }),
       resetStream: () => dispatch({ type: FLAME_ACTIONS.RESET_STREAM }),

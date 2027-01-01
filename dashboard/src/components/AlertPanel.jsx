@@ -33,6 +33,33 @@ function getCulprit(alert, frames) {
   return alert?.coroutine || "unknown_culprit";
 }
 
+function formatAlertTime(value) {
+  if (!value) return null;
+  const date =
+    typeof value === "number"
+      ? new Date(value < 1e12 ? value * 1000 : value)
+      : new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleTimeString([], {
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function isSameAlert(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.id != null && b.id != null) return String(a.id) === String(b.id);
+  return (
+    a.timestamp === b.timestamp &&
+    a.coroutine === b.coroutine &&
+    a.message === b.message &&
+    a.pid === b.pid
+  );
+}
+
 export default function AlertPanel({
   alerts = [],
   selectedAlertIndex = null,
@@ -41,7 +68,7 @@ export default function AlertPanel({
   onSelectAlert,
   onClearHighlight,
 }) {
-  const [expandedIndex, setExpandedIndex] = useState(null);
+  const [expandedKey, setExpandedKey] = useState(null);
 
   const activeAlert =
     selectedAlert ??
@@ -107,19 +134,31 @@ export default function AlertPanel({
       ) : (
         <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
           {alerts.map((alert, idx) => {
-            const sev = alert.severity === "critical" ? "critical" : "warning";
+            const sev = String(alert?.severity ?? "warning").toLowerCase() === "critical"
+              ? "critical"
+              : "warning";
             const palette = SEVERITY_STYLES[sev];
-            const frames = getStackFrames(alert.stack);
+            const frames = getStackFrames(alert?.stack);
             const culprit = getCulprit(alert, frames);
-            const durationMs = Number(alert.duration_ms ?? 0);
-            const thresholdMs = Number(alert.threshold_ms ?? 0);
-            const overrunMs = Math.max(0, durationMs - thresholdMs);
-            const isExpanded = expandedIndex === idx;
-            const isSelected = selectedAlertIndex === idx;
+
+            const rawDuration = Number(alert?.duration_ms);
+            const rawThreshold = Number(alert?.threshold_ms);
+            const hasDuration = Number.isFinite(rawDuration);
+            const hasThreshold = Number.isFinite(rawThreshold);
+            const overrunMs =
+              hasDuration && hasThreshold ? Math.max(0, rawDuration - rawThreshold) : 0;
+
+            const itemKey = `${alert?.id ?? ""}-${alert?.timestamp ?? "alert"}-${alert?.coroutine ?? "coro"}-${idx}`;
+            const isExpanded = expandedKey === itemKey;
+            const isSelected =
+              (selectedAlert != null && isSameAlert(alert, selectedAlert)) ||
+              (selectedAlert == null && selectedAlertIndex === idx);
+
+            const formattedTime = formatAlertTime(alert?.timestamp);
 
             return (
               <li
-                key={`${alert.timestamp ?? "alert"}-${alert.coroutine ?? "coro"}-${idx}`}
+                key={itemKey}
                 onClick={() => {
                   if (isSelected) {
                     handleClear();
@@ -163,10 +202,13 @@ export default function AlertPanel({
                     >
                       {sev}
                     </span>
-                    <strong style={{ fontSize: 13 }}>{alert.coroutine || "unknown_coroutine"}</strong>
+                    <strong style={{ fontSize: 13 }}>{alert?.coroutine || "unknown_coroutine"}</strong>
                     <span style={{ fontSize: 12, color: "#475569" }}>
                       Culprit: <code>{culprit}</code>
                     </span>
+                    {alert?.pid != null && (
+                      <span style={{ fontSize: 12, color: "#475569" }}>PID {alert.pid}</span>
+                    )}
                     {isSelected && (
                       <span
                         style={{
@@ -184,7 +226,7 @@ export default function AlertPanel({
                   </div>
 
                   <p style={{ margin: 0, fontSize: 13, color: "#1e293b" }}>
-                    {alert.message || "Event-loop block threshold exceeded."}
+                    {alert?.message || "Event-loop block threshold exceeded."}
                   </p>
 
                   {frames.length > 0 && (
@@ -193,7 +235,7 @@ export default function AlertPanel({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setExpandedIndex(isExpanded ? null : idx);
+                          setExpandedKey(isExpanded ? null : itemKey);
                         }}
                         style={{
                           fontSize: 11,
@@ -236,15 +278,16 @@ export default function AlertPanel({
                   }}
                 >
                   <div>
-                    <strong>{alert.duration_ms ?? 0} ms</strong> / {alert.threshold_ms ?? 0} ms
+                    <strong>{hasDuration ? `${rawDuration} ms` : "—"}</strong>
+                    {hasThreshold ? ` / ${rawThreshold} ms` : ""}
                   </div>
                   {overrunMs > 0 && (
                     <div style={{ color: "#b91c1c", fontSize: 11, marginTop: 1 }}>
                       +{overrunMs.toFixed(1)} ms
                     </div>
                   )}
-                  {alert.timestamp && (
-                    <div style={{ color: "#64748b", marginTop: 2 }}>{alert.timestamp}</div>
+                  {formattedTime && (
+                    <div style={{ color: "#64748b", marginTop: 2 }}>{formattedTime}</div>
                   )}
                 </div>
               </li>

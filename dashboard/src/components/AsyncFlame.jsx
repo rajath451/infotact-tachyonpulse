@@ -22,6 +22,8 @@ const AsyncFlame = forwardRef(function AsyncFlame(
     mode = "all",
     stackView = "async",
     searchQuery = "",
+    activeSearchMatch = null,
+    onSearchMatchesChange,
     pid = flameData.metadata?.pid ?? "mock",
     palette,
     selectedAlert = null,
@@ -44,13 +46,22 @@ const AsyncFlame = forwardRef(function AsyncFlame(
   }, [aggregates, stackView]);
 
   return (
-    <div data-stack-view={stackView} data-palette={activePalette.join(",")}>
+    <div
+      data-stack-view={stackView}
+      data-palette={activePalette.join(",")}
+      style={{
+        overflowAnchor: "none",
+        minHeight: 460,
+      }}
+    >
       <FlameGraph
         ref={ref}
         aggregates={viewFilteredAggregates}
         mode={mode}
         stackView={stackView}
         searchQuery={searchQuery}
+        activeSearchMatch={activeSearchMatch}
+        onSearchMatchesChange={onSearchMatchesChange}
         pid={pid}
         selectedAlert={selectedAlert}
         onClearAlert={onClearAlert}

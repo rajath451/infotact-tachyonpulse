@@ -77,20 +77,56 @@ Verified on Windows (`Python 3.15`, `maturin develop --release`, `Cargo.toml` re
 
 *(Note: Synthetic dataset with `25` unique route patterns across `4` threads (`tid:0..3`) used to benchmark batch parsing, `HashMap` aggregation, and normalized diffing throughput.)*
 
+## 5. Fresh-Clone Setup (`Windows` & `Linux/macOS`)
+
+**Prerequisites:** Python **3.12+** (tested on **3.15**), Rust toolchain (`rustc` + `cargo`), and a C/Rust linker.
+
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/rajath451/infotact-tachyonpulse.git
+cd infotact-tachyonpulse
+
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt maturin httpx
+
+# Build & install the compiled Rust/PyO3 extension into .venv
+cd aggregator
+maturin develop --release
+cd ..
+```
+
+### Linux / macOS (bash)
+```bash
+git clone https://github.com/rajath451/infotact-tachyonpulse.git
+cd infotact-tachyonpulse
+
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt maturin httpx
+
+cd aggregator
+maturin develop --release
+cd ..
+```
+
 ---
 
-## 5. Build & Test Commands
+## 6. Build, Verification & Run Commands
 
 ```powershell
-# Rust unit, diff & clippy checks (11 tests: 6 in test_counter.rs + 5 in test_diff.rs)
+# Rust unit, integration & clippy checks (16 tests: 1 in lib.rs + 6 in test_counter.rs + 9 in test_diff.rs)
 cd aggregator
-cargo test --tests --offline
-cargo clippy --tests --offline
-maturin develop --release --offline
+cargo test --lib
+cargo test --tests
+cargo clippy --tests
+maturin develop --release
 cd ..
 
-# Week 3 Python/Rust parity & blocker tests
-python -m pytest tests/test_python_api_diff.py tests/test_blocker.py tests/test_rust_extension.py -v
+# Member 2 Python/PyO3, blocker, security & Week 3/4 parity suite
+python -m pytest tests/test_rust_extension.py tests/test_python_api_diff.py tests/test_blocker.py tests/test_blocker_alerts.py tests/test_security_guard.py -v
 
 # 100k-line Rust vs Python benchmark
 python -m aggregator.python_api --lines 100000 --rounds 5
@@ -99,3 +135,4 @@ python -m aggregator.python_api --lines 100000 --rounds 5
 python -m aggregator.launcher simulator.main:app --port 8000 --alerts-out blocker_alerts.json
 python -m aggregator.launcher simulator.main:app --port 8000 --no-hook
 ```
+

@@ -12,6 +12,19 @@ from typing import Any
 
 DEFAULT_PTRACE_SCOPE_PATH = Path("/proc/sys/kernel/yama/ptrace_scope")
 
+SAFE_METRIC_KEYS: frozenset[str] = frozenset(
+    {
+        "tokens",
+        "max_tokens",
+        "total_tokens",
+        "prompt_tokens",
+        "completion_tokens",
+        "input_tokens",
+        "output_tokens",
+        "token_count",
+    }
+)
+
 SENSITIVE_KEYS: frozenset[str] = frozenset(
     {
         "locals",
@@ -31,13 +44,26 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
         "apikey",
         "authorization",
         "cookie",
+        "cookies",
         "credentials",
+        "payload",
+        "request_body",
+        "body",
+        "headers",
+        "query_params",
+        "form_data",
     }
 )
 
-_SECRET_INLINE_RE = re.compile(
-    r"(?i)\b(password|passwd|secret|token|api_key|authorization)\s*([=:])\s*([^\s,;]+)"
+_JSON_SECRET_RE = re.compile(
+    r'(?i)("[\w-]*(?:password|passwd|secret|token|api[_-]?key|authorization|request_body|payload)s?"\s*:\s*)"([^"]*)"'
 )
+# Matches prefixed names too (access_token, db_password) and the scheme in "Bearer <token>".
+_SECRET_INLINE_RE = re.compile(
+    r"(?i)([\w-]*(?:password|passwd|secret|token|api[_-]?key|authorization)s?)"
+    r"[\"']?\s*([=:])\s*(?:(?:bearer|basic)\s+)?([^\s,;&\"'\}]+)"
+)
+_BEARER_RE = re.compile(r"(?i)\b(Bearer|Basic)\s+(?!\[REDACTED\])([A-Za-z0-9\-._~+/]+=*)")
 
 
 class SecurityGuardError(RuntimeError):
@@ -46,17 +72,34 @@ class SecurityGuardError(RuntimeError):
 
 def _is_sensitive_key(key: str) -> bool:
     normalized = key.strip().lower()
+    if normalized in SAFE_METRIC_KEYS:
+        return False
     if normalized in SENSITIVE_KEYS:
         return True
     return any(
         marker in normalized
-        for marker in ("password", "secret", "token", "api_key", "credential", "f_locals")
-    )
+        for marker in ("password", "secret", "api_key", "credential", "f_locals", "request_body")
+    ) or normalized.endswith("_token") or normalized.startswith("token_")
 
 
 def sanitize_text(value: str) -> str:
-    """Redact inline key=value secrets if present in stack or message strings."""
-    return _SECRET_INLINE_RE.sub(r"\1\2[REDACTED]", value)
+    """Redact JSON secrets, inline key=value secrets, and standalone Bearer tokens safely."""
+    cleaned = _JSON_SECRET_RE.sub(r'\1"[REDACTED]"', value)
+
+    def _redact(match: re.Match[str]) -> str:
+        # Keep "auth.py:refresh_token:88" intact: that is a file:function:line frame label.
+        is_frame_label = (
+            match.start() > 0
+            and cleaned[match.start() - 1] == ":"
+            and match.group(2) == ":"
+            and match.group(3).isdigit()
+        )
+        if is_frame_label or match.group(3) == "[REDACTED]":
+            return match.group(0)
+        return f"{match.group(1)}{match.group(2)}[REDACTED]"
+
+    cleaned = _SECRET_INLINE_RE.sub(_redact, cleaned)
+    return _BEARER_RE.sub(r"\1 [REDACTED]", cleaned)
 
 
 def strip_local_variables(payload: Any) -> Any:

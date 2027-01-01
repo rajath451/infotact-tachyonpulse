@@ -205,16 +205,39 @@ class SnapshotProcessor:
         baseline: list[dict[str, Any]],
         target: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
-        """Compare baseline (Commit A) vs target (Commit B) stack percentages."""
-        base_map = {item["stack"]: float(item["percentage"]) for item in baseline}
-        target_map = {item["stack"]: float(item["percentage"]) for item in target}
+        """Compare baseline (Commit A) vs target (Commit B) stack percentages matching Rust diff_engine."""
+        import math
+
+        def _round_two(value: float) -> float:
+            rounded = math.copysign(math.floor(abs(value) * 100.0 + 0.5) / 100.0, value)
+            return 0.0 if rounded == 0.0 else rounded
+
+        def _normalized_map(items: list[dict[str, Any]]) -> dict[str, float]:
+            total_samples = sum(int(item.get("sample_count", 0)) for item in items)
+            out: dict[str, float] = {}
+            if total_samples > 0:
+                for item in items:
+                    stack = str(item["stack"])
+                    out[stack] = out.get(stack, 0.0) + (int(item.get("sample_count", 0)) / total_samples) * 100.0
+            else:
+                for item in items:
+                    stack = str(item["stack"])
+                    pct = float(item.get("percentage", 0.0))
+                    safe_pct = max(0.0, min(100.0, pct)) if math.isfinite(pct) else 0.0
+                    out[stack] = out.get(stack, 0.0) + safe_pct
+            return out
+
+        base_map = _normalized_map(baseline)
+        target_map = _normalized_map(target)
         all_stacks = set(base_map) | set(target_map)
 
         diffs: list[dict[str, Any]] = []
         for stack in all_stacks:
-            base_pct = base_map.get(stack, 0.0)
-            target_pct = target_map.get(stack, 0.0)
-            delta = round(target_pct - base_pct, 2)
+            b_raw = base_map.get(stack, 0.0)
+            t_raw = target_map.get(stack, 0.0)
+            base_pct = _round_two(b_raw)
+            target_pct = _round_two(t_raw)
+            delta = _round_two(t_raw - b_raw)
             if delta > 0:
                 status = "regression"
             elif delta < 0:
@@ -225,8 +248,8 @@ class SnapshotProcessor:
             diffs.append(
                 {
                     "stack": stack,
-                    "baseline_pct": round(base_pct, 2),
-                    "target_pct": round(target_pct, 2),
+                    "baseline_pct": base_pct,
+                    "target_pct": target_pct,
                     "delta_pct": delta,
                     "status": status,
                 }

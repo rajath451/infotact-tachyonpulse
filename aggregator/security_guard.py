@@ -100,6 +100,8 @@ def sanitize_text(value: str) -> str:
 
     cleaned = _SECRET_INLINE_RE.sub(_redact, cleaned)
     return _BEARER_RE.sub(r"\1 [REDACTED]", cleaned)
+
+
 def strip_local_variables(payload: Any) -> Any:
     """Return a deep copy of payload with local variables and secret keys stripped (NFR-05)."""
     if isinstance(payload, dict):

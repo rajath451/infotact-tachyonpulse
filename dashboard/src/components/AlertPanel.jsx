@@ -38,7 +38,7 @@ export default function AlertPanel({
   selectedAlertIndex = null,
   onSelectAlert,
 }) {
-  const [expandedIndex, setExpandedIndex] = useState(null);
+  const [expandedAlert, setExpandedAlert] = useState(null);
 
   return (
     <section
@@ -77,7 +77,7 @@ export default function AlertPanel({
             const durationMs = Number(alert.duration_ms ?? 0);
             const thresholdMs = Number(alert.threshold_ms ?? 0);
             const overrunMs = Math.max(0, durationMs - thresholdMs);
-            const isExpanded = expandedIndex === idx;
+            const isExpanded = expandedAlert === alert;
             const isSelected = selectedAlertIndex === idx;
 
             return (
@@ -150,7 +150,7 @@ export default function AlertPanel({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setExpandedIndex(isExpanded ? null : idx);
+                          setExpandedAlert(isExpanded ? null : alert);
                         }}
                         style={{
                           fontSize: 11,

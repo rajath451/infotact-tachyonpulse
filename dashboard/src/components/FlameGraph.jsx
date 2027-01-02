@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import * as d3 from "d3";
 import flamegraph from "d3-flame-graph";
 import flameData from "../mocks/flameData.json";
-import { buildFlameTree } from "../utils/flameTree";
+import { applyZoomPath, buildFlameTree } from "../utils/flameTree";
 import { getPrimaryTargetFrame, highlightFlamegraphFrame } from "../utils/frameMatcher";
 
 const VIEW_PALETTES = {
@@ -42,8 +42,10 @@ const FlameGraph = forwardRef(function FlameGraph(
   },
   ref
 ) {
+  const sectionRef = useRef(null);
   const containerRef = useRef(null);
   const chartRef = useRef(null);
+  const zoomPathRef = useRef([]); // live update ke baad bhi zoom yaad rahe
   const [selectedFrame, setSelectedFrame] = useState(null);
   const [hoveredFrame, setHoveredFrame] = useState(null);
   const [containerWidth, setContainerWidth] = useState(800);
@@ -54,6 +56,7 @@ const FlameGraph = forwardRef(function FlameGraph(
       if (chartRef.current) {
         chartRef.current.resetZoom();
       }
+      zoomPathRef.current = [];
       setSelectedFrame(null);
       if (containerRef.current) {
         highlightFlamegraphFrame(containerRef.current, null);
@@ -63,11 +66,11 @@ const FlameGraph = forwardRef(function FlameGraph(
   }));
 
   useEffect(() => {
-    const el = containerRef.current;
+    const el = sectionRef.current;
     if (!el) return;
 
     const updateWidth = () => {
-      const measured = el.clientWidth;
+      const measured = el.clientWidth - 32; // section padding 16px + 16px
       if (measured > 0) {
         setContainerWidth(Math.max(measured, 320));
       }
@@ -122,6 +125,7 @@ const FlameGraph = forwardRef(function FlameGraph(
       .transitionDuration(250)
       .selfValue(false)
       .onClick((node) => {
+        zoomPathRef.current = node.ancestors().reverse().map((item) => item.data.name);
         setSelectedFrame({
           name: node.data.name,
           value: node.data.value,
@@ -148,6 +152,7 @@ const FlameGraph = forwardRef(function FlameGraph(
     }
 
     chartRef.current = chart;
+    applyZoomPath(tree, zoomPathRef.current);
     d3.select(el).datum(tree).call(chart);
 
     const count = highlightFlamegraphFrame(el, selectedAlert);
@@ -163,6 +168,7 @@ const FlameGraph = forwardRef(function FlameGraph(
 
   return (
     <section
+      ref={sectionRef}
       style={{
         border: "1px solid #e2e8f0",
         borderRadius: 8,

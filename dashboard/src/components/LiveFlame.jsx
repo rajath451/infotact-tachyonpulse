@@ -2,57 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { select } from "d3-selection";
 import flamegraph from "d3-flame-graph";
 import { useFlameState } from "../state/flameStoreContext.js";
+import { buildFlameTree } from "../utils/flameTree";
 
 const RESIZE_THRESHOLD_PX = 16;
 const RESIZE_DEBOUNCE_MS = 120;
-
-function buildFlameTree(aggregates = []) {
-  const root = { name: "root", value: 0, children: new Map() };
-
-  for (const entry of aggregates) {
-    if (!entry) continue;
-    const rawStack =
-      typeof entry.stack === "string"
-        ? entry.stack
-        : Array.isArray(entry.stack)
-          ? entry.stack.join(";")
-          : entry.name || entry.id || "unknown";
-    const value = Number(entry.value ?? entry.samples ?? entry.count ?? 0);
-    if (!Number.isFinite(value) || value <= 0) continue;
-
-    const frames = rawStack
-      .split(";")
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    if (frames.length === 0) frames.push("unknown");
-
-    root.value += value;
-    let cursor = root;
-    for (const frameName of frames) {
-      let child = cursor.children.get(frameName);
-      if (!child) {
-        child = { name: frameName, value: 0, children: new Map() };
-        cursor.children.set(frameName, child);
-      }
-      child.value += value;
-      cursor = child;
-    }
-  }
-
-  function finalize(node) {
-    const children = Array.from(node.children.values())
-      .map(finalize)
-      .sort((a, b) => b.value - a.value);
-    return {
-      name: node.name,
-      value: node.value,
-      children,
-    };
-  }
-
-  return finalize(root);
-}
 
 function destroyChartInstance(chartRef, chartHostRef) {
   const chart = chartRef.current;
@@ -325,6 +278,7 @@ export default function LiveFlame({
 
       <div
         ref={containerRef}
+        className="tp-slim-scroll"
         style={{
           width: "100%",
           minHeight: height,

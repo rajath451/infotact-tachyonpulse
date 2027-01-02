@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import * as d3 from "d3";
 import flamegraph from "d3-flame-graph";
 import flameData from "../mocks/flameData.json";
-import { buildFlameTree } from "../utils/flameTree";
+import { applyZoomPath, buildFlameTree } from "../utils/flameTree";
 import { getPrimaryTargetFrame, highlightFlamegraphFrame } from "../utils/frameMatcher";
 
 const VIEW_PALETTES = {
@@ -122,6 +122,7 @@ const FlameGraph = forwardRef(function FlameGraph(
   const sectionRef = useRef(null);
   const containerRef = useRef(null);
   const chartRef = useRef(null);
+  const zoomPathRef = useRef([]); // Retain zoomed frame path across live 2s redraws
   const [selectedFrame, setSelectedFrame] = useState(null);
   const [hoveredFrame, setHoveredFrame] = useState(null);
   const [containerWidth, setContainerWidth] = useState(800);
@@ -153,6 +154,7 @@ const FlameGraph = forwardRef(function FlameGraph(
       if (chartRef.current && typeof chartRef.current.resetZoom === "function") {
         chartRef.current.resetZoom();
       }
+      zoomPathRef.current = [];
       setSelectedFrame(null);
       if (containerRef.current) {
         highlightFlamegraphFrame(containerRef.current, null);
@@ -237,6 +239,13 @@ const FlameGraph = forwardRef(function FlameGraph(
       .transitionDuration(180)
       .selfValue(false)
       .onClick((node) => {
+        if (typeof node?.ancestors === "function") {
+          zoomPathRef.current = node
+            .ancestors()
+            .reverse()
+            .map((item) => item?.data?.name)
+            .filter((name) => typeof name === "string");
+        }
         setSelectedFrame({
           name: node.data.name,
           value: node.data.value,
@@ -263,6 +272,9 @@ const FlameGraph = forwardRef(function FlameGraph(
     }
 
     chartRef.current = chart;
+    if (zoomPathRef.current.length > 0 && !applyZoomPath(tree, zoomPathRef.current)) {
+      zoomPathRef.current = [];
+    }
     d3.select(el).datum(tree).call(chart);
 
     return () => {
@@ -420,6 +432,7 @@ const FlameGraph = forwardRef(function FlameGraph(
       ) : (
         <div
           ref={containerRef}
+          className="tp-slim-scroll"
           data-flamegraph-container="true"
           onMouseLeave={() => setHoveredFrame(null)}
           style={{

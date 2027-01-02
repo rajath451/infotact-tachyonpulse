@@ -68,7 +68,7 @@ export default function AlertPanel({
   onSelectAlert,
   onClearHighlight,
 }) {
-  const [expandedKey, setExpandedKey] = useState(null);
+  const [expandedAlert, setExpandedAlert] = useState(null);
 
   const activeAlert =
     selectedAlert ??
@@ -149,7 +149,7 @@ export default function AlertPanel({
               hasDuration && hasThreshold ? Math.max(0, rawDuration - rawThreshold) : 0;
 
             const itemKey = `${alert?.id ?? ""}-${alert?.timestamp ?? "alert"}-${alert?.coroutine ?? "coro"}-${idx}`;
-            const isExpanded = expandedKey === itemKey;
+            const isExpanded = expandedAlert !== null && isSameAlert(expandedAlert, alert);
             const isSelected =
               (selectedAlert != null && isSameAlert(alert, selectedAlert)) ||
               (selectedAlert == null && selectedAlertIndex === idx);
@@ -235,7 +235,7 @@ export default function AlertPanel({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setExpandedKey(isExpanded ? null : itemKey);
+                          setExpandedAlert(isExpanded ? null : alert);
                         }}
                         style={{
                           fontSize: 11,

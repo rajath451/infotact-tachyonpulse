@@ -30,7 +30,11 @@ npm run dev
 
 # Run strict zero-warning lint check and production build
 npx eslint . --max-warnings 0; if ($LASTEXITCODE -eq 0) { npm run build }
+```
 
+## Directory Structure
+
+```text
 dashboard/
 ├── scripts/
 │   └── mock-ws-server.mjs       # Local WebSocket telemetry emitter
@@ -68,6 +72,7 @@ dashboard/
 │   │   └── telemetrySchema.js   # Payload validation and normalization
 │   └── App.jsx
 └── package.json
+```
 
 ## Screenshots
 

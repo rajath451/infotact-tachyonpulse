@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from collections.abc import Iterable
 import os
 from pathlib import Path
@@ -54,8 +55,8 @@ class ProfilerSession:
 
         self._active = False
         self._tracking_resources = False
-        self._session_samples: list[dict[str, Any]] = []
-        self._session_alerts: list[dict[str, Any]] = []
+        self._session_samples: deque[dict[str, Any]] = deque(maxlen=50_000)
+        self._session_alerts: deque[dict[str, Any]] = deque(maxlen=5_000)
         self._last_resource_metrics: dict[str, float] | None = None
 
     def start(self, track_resources: bool = True) -> None:
@@ -139,7 +140,7 @@ class ProfilerSession:
 
         final_batch = self.flush_window(include_status=True, status="stopped")
         session_aggregates = self.processor.process_samples(
-            self._session_samples,
+            list(self._session_samples),
             pid=self.pid,
             mode=self.mode,
         )

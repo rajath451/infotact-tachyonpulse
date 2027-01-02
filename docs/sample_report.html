@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TachyonPulse Report — PID 26072</title>
+  <style>:root {
+  --tp-bg: #f1f5f9;
+  --tp-surface: #ffffff;
+  --tp-surface-subtle: #f8fafc;
+  --tp-border: #cbd5e1;
+  --tp-border-soft: #e2e8f0;
+  --tp-text: #0f172a;
+  --tp-muted: #475569;
+  --tp-trace-bg: #0f172a;
+  --tp-trace-text: #e2e8f0;
+  --tp-accent: #1d4ed8;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--tp-bg);
+  color: var(--tp-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tp-report {
+  max-width: 1160px;
+  margin: 24px auto;
+  padding: 28px 32px;
+  background: var(--tp-surface);
+  border: 1px solid var(--tp-border);
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+}
+
+.tp-report__header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--tp-border-soft);
+}
+
+.tp-report__header h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.tp-report__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  max-width: 640px;
+}
+
+.tp-report__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--tp-surface-subtle);
+  border: 1px solid var(--tp-border);
+  color: var(--tp-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-report__section {
+  margin-top: 26px;
+}
+
+.tp-report__section h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--tp-text);
+}
+
+.tp-report__flame {
+  border: 1px solid var(--tp-border-soft);
+  border-radius: 8px;
+  padding: 14px;
+  background: var(--tp-surface);
+  overflow-x: auto;
+}
+
+.tp-report__flame svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+
+.tp-report__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: var(--tp-surface);
+}
+
+.tp-report__table th,
+.tp-report__table td {
+  border: 1px solid var(--tp-border-soft);
+  padding: 9px 11px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.tp-report__table th {
+  background: var(--tp-surface-subtle);
+  color: var(--tp-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tp-report__table tbody tr:nth-child(even) td {
+  background: #fcfcfd;
+}
+
+.tp-report__table code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-word;
+}
+
+.tp-report__dump {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--tp-border-soft);
+  border-radius: 8px;
+  background: var(--tp-surface-subtle);
+}
+
+.tp-report__dump h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--tp-text);
+}
+
+.tp-report__dump p {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--tp-muted);
+}
+
+.tp-report__dump details {
+  margin-top: 8px;
+}
+
+.tp-report__dump summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tp-accent);
+}
+
+.tp-report__trace {
+  margin: 6px 0 0;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--tp-trace-bg);
+  color: var(--tp-trace-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tp-report__empty {
+  margin: 0;
+  color: var(--tp-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .tp-report {
+    margin: 12px;
+    padding: 18px 16px;
+  }
+
+  .tp-report__table {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff;
+    color: #000000;
+  }
+
+  .tp-report {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .tp-report__header {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .tp-report__section,
+  .tp-report__dump {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .tp-report__table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .tp-report__flame {
+    overflow: visible;
+    border-color: #94a3b8;
+  }
+
+  .tp-report__trace {
+    background: #f8fafc;
+    color: #0f172a;
+    border: 1px solid #94a3b8;
+    white-space: pre-wrap;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .tp-report__pill {
+    border-color: #94a3b8;
+    background: #ffffff;
+  }
+}</style>
+</head>
+<body>
+  <main class="tp-report">
+    <header class="tp-report__header">
+      <div>
+        <h1>TachyonPulse Telemetry Report</h1>
+        <p class="tp-report__empty">Standalone offline snapshot (FR-07)</p>
+      </div>
+      <div class="tp-report__meta">
+        <span class="tp-report__pill">PID: 26072</span>
+        <span class="tp-report__pill">View: async</span>
+        <span class="tp-report__pill">Mode: all</span>
+        <span class="tp-report__pill">Source: live</span>
+        <span class="tp-report__pill">Samples: 6</span>
+        <span class="tp-report__pill">Generated: 2027-01-02T08:29:18.731Z</span>
+      </div>
+    </header>
+
+    <section class="tp-report__section">
+      <h2>FlameGraph Snapshot</h2>
+      <p class="tp-report__empty">Active search filter: <code>_runtime.py:lifespan:252</code></p>
+      <div class="tp-report__flame">
+        <svg class="partition d3-flame-graph" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1146 594" style="width: 100%; height: auto; max-width: 100%;"><text class="title" text-anchor="middle" y="25" x="573" fill="#808080"></text><g transform="translate(0,0)" width="1146" height="22" name="pid:26072:async" class="frame fade"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="1146"></rect><title>pid:26072:async (100.000%, 1 samples)</title><foreignObject width="1146" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: block;">pid:26072:async</div></foreignObject></g><g transform="translate(0,22)" width="1146" height="22" name="main.py:_run_loop:84" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="1146"></rect><title>main.py:_run_loop:84 (100.000%, 1 samples)</title><foreignObject width="1146" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: block;">main.py:_run_loop:84</div></foreignObject></g><g transform="translate(1146,22)" width="0" height="22" name="on.py:main:86" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>on.py:main:86 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">on.py:main:86</div></foreignObject></g><g transform="translate(1146,22)" width="0" height="22" name="server.py:serve:91" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>server.py:serve:91 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">server.py:serve:91</div></foreignObject></g><g transform="translate(1146,22)" width="0" height="22" name="telemetry_streamer.py:_stream_loop:84" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="0"></rect><title>telemetry_streamer.py:_stream_loop:84 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">telemetry_streamer.py:_stream_loop:84</div></foreignObject></g><g transform="translate(1146,22)" width="0" height="22" name="websockets_sansio_impl.py:run_asgi:421" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="0"></rect><title>websockets_sansio_impl.py:run_asgi:421 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">websockets_sansio_impl.py:run_asgi:421</div></foreignObject></g><g transform="translate(1146,22)" width="0" height="22" name="windows_events.py:accept_coro:567" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>windows_events.py:accept_coro:567 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">windows_events.py:accept_coro:567</div></foreignObject></g><g transform="translate(0,44)" width="1146" height="22" name="tasks.py:wait_for:488" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="1146"></rect><title>tasks.py:wait_for:488 (100.000%, 1 samples)</title><foreignObject width="1146" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: block;">tasks.py:wait_for:488</div></foreignObject></g><g transform="translate(1146,44)" width="0" height="22" name="proxy_headers.py:__call__:30" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>proxy_headers.py:__call__:30 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">proxy_headers.py:__call__:30</div></foreignObject></g><g transform="translate(1146,44)" width="0" height="22" name="server.py:_serve:108" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>server.py:_serve:108 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">server.py:_serve:108</div></foreignObject></g><g transform="translate(1146,44)" width="0" height="22" name="&lt;frozen runpy&gt;:_run_module_as_main:198" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>&lt;frozen runpy&gt;:_run_module_as_main:198 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">&lt;frozen runpy&gt;:_run_module_as_main:198</div></foreignObject></g><g transform="translate(1146,44)" width="0" height="22" name="proxy_headers.py:__call__:63" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>proxy_headers.py:__call__:63 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">proxy_headers.py:__call__:63</div></foreignObject></g><g transform="translate(0,66)" width="1146" height="22" name="locks.py:wait:213" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="1146"></rect><title>locks.py:wait:213 (100.000%, 1 samples)</title><foreignObject width="1146" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: block;">locks.py:wait:213</div></foreignObject></g><g transform="translate(1146,66)" width="0" height="22" name="applications.py:__call__:1209" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>applications.py:__call__:1209 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">applications.py:__call__:1209</div></foreignObject></g><g transform="translate(1146,66)" width="0" height="22" name="server.py:main_loop:249" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>server.py:main_loop:249 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">server.py:main_loop:249</div></foreignObject></g><g transform="translate(1146,66)" width="0" height="22" name="&lt;frozen runpy&gt;:_run_code:88" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>&lt;frozen runpy&gt;:_run_code:88 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">&lt;frozen runpy&gt;:_run_code:88</div></foreignObject></g><g transform="translate(1146,66)" width="0" height="22" name="applications.py:__call__:1222" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>applications.py:__call__:1222 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">applications.py:__call__:1222</div></foreignObject></g><g transform="translate(1146,88)" width="0" height="22" name="_runtime.py:lifespan:252" class="frame"><rect height="22" fill="#0284c7" style="stroke: rgb(245, 158, 11); stroke-width: 2.5px; opacity: 1;" width="0"></rect><title>_runtime.py:lifespan:252 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_runtime.py:lifespan:252</div></foreignObject></g><g transform="translate(1146,88)" width="0" height="22" name="tasks.py:sleep:702" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>tasks.py:sleep:702 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">tasks.py:sleep:702</div></foreignObject></g><g transform="translate(1146,88)" width="0" height="22" name="__main__.py:&lt;module&gt;:4" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="0"></rect><title>__main__.py:&lt;module&gt;:4 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">__main__.py:&lt;module&gt;:4</div></foreignObject></g><g transform="translate(1146,88)" width="0" height="22" name="applications.py:__call__:96" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="0"></rect><title>applications.py:__call__:96 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">applications.py:__call__:96</div></foreignObject></g><g transform="translate(1146,110)" width="0" height="22" name="applications.py:__call__:96" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="0"></rect><title>applications.py:__call__:96 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">applications.py:__call__:96</div></foreignObject></g><g transform="translate(1146,110)" width="0" height="22" name="core.py:__call__:1569" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>core.py:__call__:1569 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">core.py:__call__:1569</div></foreignObject></g><g transform="translate(1146,110)" width="0" height="22" name="errors.py:__call__:151" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>errors.py:__call__:151 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">errors.py:__call__:151</div></foreignObject></g><g transform="translate(1146,132)" width="0" height="22" name="errors.py:__call__:151" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>errors.py:__call__:151 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">errors.py:__call__:151</div></foreignObject></g><g transform="translate(1146,132)" width="0" height="22" name="core.py:main:1490" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>core.py:main:1490 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">core.py:main:1490</div></foreignObject></g><g transform="translate(1146,132)" width="0" height="22" name="_asgi.py:__call__:164" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>_asgi.py:__call__:164 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_asgi.py:__call__:164</div></foreignObject></g><g transform="translate(1146,154)" width="0" height="22" name="_asgi.py:__call__:164" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>_asgi.py:__call__:164 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_asgi.py:__call__:164</div></foreignObject></g><g transform="translate(1146,154)" width="0" height="22" name="core.py:invoke:1353" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>core.py:invoke:1353 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">core.py:invoke:1353</div></foreignObject></g><g transform="translate(1146,154)" width="0" height="22" name="_body_limit.py:__call__:80" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>_body_limit.py:__call__:80 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_body_limit.py:__call__:80</div></foreignObject></g><g transform="translate(1146,176)" width="0" height="22" name="_body_limit.py:__call__:80" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>_body_limit.py:__call__:80 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_body_limit.py:__call__:80</div></foreignObject></g><g transform="translate(1146,176)" width="0" height="22" name="core.py:invoke:907" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="0"></rect><title>core.py:invoke:907 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">core.py:invoke:907</div></foreignObject></g><g transform="translate(1146,176)" width="0" height="22" name="exceptions.py:__call__:63" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>exceptions.py:__call__:63 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">exceptions.py:__call__:63</div></foreignObject></g><g transform="translate(1146,198)" width="0" height="22" name="exceptions.py:__call__:49" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>exceptions.py:__call__:49 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">exceptions.py:__call__:49</div></foreignObject></g><g transform="translate(1146,198)" width="0" height="22" name="main.py:main:476" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>main.py:main:476 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">main.py:main:476</div></foreignObject></g><g transform="translate(1146,198)" width="0" height="22" name="_exception_handler.py:wrapped_app:42" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>_exception_handler.py:wrapped_app:42 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_exception_handler.py:wrapped_app:42</div></foreignObject></g><g transform="translate(1146,220)" width="0" height="22" name="asyncexitstack.py:__call__:18" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>asyncexitstack.py:__call__:18 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">asyncexitstack.py:__call__:18</div></foreignObject></g><g transform="translate(1146,220)" width="0" height="22" name="main.py:run:666" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>main.py:run:666 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">main.py:run:666</div></foreignObject></g><g transform="translate(1146,220)" width="0" height="22" name="asyncexitstack.py:__call__:18" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>asyncexitstack.py:__call__:18 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">asyncexitstack.py:__call__:18</div></foreignObject></g><g transform="translate(1146,242)" width="0" height="22" name="routing.py:__call__:683" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>routing.py:__call__:683 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:__call__:683</div></foreignObject></g><g transform="translate(1146,242)" width="0" height="22" name="server.py:run:87" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>server.py:run:87 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">server.py:run:87</div></foreignObject></g><g transform="translate(1146,242)" width="0" height="22" name="routing.py:__call__:683" class="frame"><rect height="22" fill="#0d9488" style="opacity: 0.45;" width="0"></rect><title>routing.py:__call__:683 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:__call__:683</div></foreignObject></g><g transform="translate(1146,264)" width="0" height="22" name="routing.py:app:2952" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>routing.py:app:2952 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:app:2952</div></foreignObject></g><g transform="translate(1146,264)" width="0" height="22" name="runners.py:run:204" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>runners.py:run:204 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">runners.py:run:204</div></foreignObject></g><g transform="translate(1146,264)" width="0" height="22" name="routing.py:app:2965" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>routing.py:app:2965 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:app:2965</div></foreignObject></g><g transform="translate(1146,286)" width="0" height="22" name="routing.py:lifespan:668" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>routing.py:lifespan:668 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:lifespan:668</div></foreignObject></g><g transform="translate(1146,286)" width="0" height="22" name="runners.py:run:127" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>runners.py:run:127 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">runners.py:run:127</div></foreignObject></g><g transform="translate(1146,286)" width="0" height="22" name="routing.py:handle:1922" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>routing.py:handle:1922 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:handle:1922</div></foreignObject></g><g transform="translate(1146,308)" width="0" height="22" name="_runtime.py:wrapped_receive:228" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>_runtime.py:wrapped_receive:228 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_runtime.py:wrapped_receive:228</div></foreignObject></g><g transform="translate(1146,308)" width="0" height="22" name="base_events.py:run_until_complete:706" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>base_events.py:run_until_complete:706 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">base_events.py:run_until_complete:706</div></foreignObject></g><g transform="translate(1146,308)" width="0" height="22" name="routing.py:handle:3051" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>routing.py:handle:3051 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:handle:3051</div></foreignObject></g><g transform="translate(1146,330)" width="0" height="22" name="on.py:receive:137" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>on.py:receive:137 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">on.py:receive:137</div></foreignObject></g><g transform="translate(1146,330)" width="0" height="22" name="base_events.py:run_forever:677" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>base_events.py:run_forever:677 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">base_events.py:run_forever:677</div></foreignObject></g><g transform="translate(1146,330)" width="0" height="22" name="routing.py:_handle_selected:1958" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>routing.py:_handle_selected:1958 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:_handle_selected:1958</div></foreignObject></g><g transform="translate(1146,352)" width="0" height="22" name="queues.py:get:186" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>queues.py:get:186 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">queues.py:get:186</div></foreignObject></g><g transform="translate(1146,352)" width="0" height="22" name="base_events.py:_run_once:2046" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>base_events.py:_run_once:2046 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">base_events.py:_run_once:2046</div></foreignObject></g><g transform="translate(1146,352)" width="0" height="22" name="routing.py:handle:363" class="frame"><rect height="22" fill="#0284c7" style="opacity: 0.45;" width="0"></rect><title>routing.py:handle:363 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:handle:363</div></foreignObject></g><g transform="translate(1146,374)" width="0" height="22" name="events.py:_run:94" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>events.py:_run:94 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">events.py:_run:94</div></foreignObject></g><g transform="translate(1146,374)" width="0" height="22" name="routing.py:app:205" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>routing.py:app:205 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:app:205</div></foreignObject></g><g transform="translate(1146,396)" width="0" height="22" name="_exception_handler.py:wrapped_app:42" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>_exception_handler.py:wrapped_app:42 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">_exception_handler.py:wrapped_app:42</div></foreignObject></g><g transform="translate(1146,418)" width="0" height="22" name="routing.py:app:202" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>routing.py:app:202 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:app:202</div></foreignObject></g><g transform="translate(1146,440)" width="0" height="22" name="routing.py:app:873" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>routing.py:app:873 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">routing.py:app:873</div></foreignObject></g><g transform="translate(1146,462)" width="0" height="22" name="ws_mock_server.py:websocket_telemetry_stream:294" class="frame"><rect height="22" fill="#2563eb" style="opacity: 0.45;" width="0"></rect><title>ws_mock_server.py:websocket_telemetry_stream:294 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">ws_mock_server.py:websocket_telemetry_stream:294</div></foreignObject></g><g transform="translate(1146,484)" width="0" height="22" name="websockets.py:receive:53" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>websockets.py:receive:53 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">websockets.py:receive:53</div></foreignObject></g><g transform="translate(1146,506)" width="0" height="22" name="websockets_sansio_impl.py:receive:565" class="frame"><rect height="22" fill="#4f46e5" style="opacity: 0.45;" width="0"></rect><title>websockets_sansio_impl.py:receive:565 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">websockets_sansio_impl.py:receive:565</div></foreignObject></g><g transform="translate(1146,528)" width="0" height="22" name="queues.py:get:186" class="frame"><rect height="22" fill="#0891b2" style="opacity: 0.45;" width="0"></rect><title>queues.py:get:186 (0.000%, 0 samples)</title><foreignObject width="0" height="22" style="pointer-events: none;"><div class="d3-flame-graph-label" style="display: none;">queues.py:get:186</div></foreignObject></g></svg>
+      </div>
+    </section>
+
+    <section class="tp-report__section">
+      <h2>Event-Loop Blocker Alerts (0)</h2>
+      <table class="tp-report__table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Severity</th>
+            <th>Culprit Frame</th>
+            <th>Duration</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody><tr><td colspan="5" class="tp-report__empty">No blocker alerts captured in this snapshot.</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="tp-report__section">
+      <h2>Hung-Process Snapshots (1)</h2>
+      
+              <article class="tp-report__dump">
+                <h3>Dump hang-sample-1 · PID 48210 (hang_dump)</h3>
+                <p><strong>Reason:</strong> Health-check timeout exceeded threshold · <strong>Async Tasks:</strong> 1 · <strong>OS Threads:</strong> 1 · <strong>Captured:</strong> 2026-12-27T11:00:00.000Z</p>
+                
+                            <details open>
+                              <summary>[ASYNC] Task-health_check_worker</summary>
+                              <pre class="tp-report__trace"><code>File &quot;simulator/routes/health.py&quot;, line 42, in health_check
+  await db_pool.acquire_with_timeout()
+File &quot;simulator/db.py&quot;, line 88, in acquire_with_timeout
+  return await lock.wait()</code></pre>
+                            </details>
+                          
+                            <details open>
+                              <summary>[THREAD #0 · non-daemon] MainThread</summary>
+                              <pre class="tp-report__trace"><code>File &quot;uvicorn/server.py&quot;, line 65, in run
+  asyncio.run(self.serve(sockets=sockets))</code></pre>
+                            </details>
+                          
+              </article>
+            
+    </section>
+  </main>
+  <script type="application/json" id="tachyonpulse-report-meta">{"generatedAt":"2027-01-02T08:29:18.731Z","pid":26072,"mode":"all","stackView":"async","source":"live","searchQuery":"_runtime.py:lifespan:252","aggregateCount":6,"totalSamples":6,"alertCount":0,"hangDumpCount":1}</script>
+</body>
+</html>

@@ -58,6 +58,7 @@ Hung process snapshots (FR-08)
 - `hang_dumper.py`: saves the dump as JSON, async-aware with a threads-only fallback
 - `hang_formatter.py`: turns the raw dump into structured JSON
 - `async_walker.py`: await chains, recursion collapse, torn stacks, blocker candidates
+- `async_profiler.py`: async stack profiler that emits schema-compliant folded-stack samples
 
 Demo and benchmarks
 - `demo_check.py`: Gate 1 check that a blocking call is pinpointed

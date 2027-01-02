@@ -40,7 +40,7 @@ class TestSerializer(unittest.TestCase):
         count = ser.write_stream(self.records, buf, pid=1, batch_size=2)
         self.assertEqual(count, 2)
         pairs = ser.decode_stream(buf.getvalue().splitlines())
-        self.assertEqual(sorted(pairs), sorted((r["stack"], r["count"]) for r in self.records))
+        self.assertEqual(sorted(pairs), sorted((r[fmt.KEY_STACK], r[fmt.KEY_COUNT]) for r in self.records))
 
     def test_decode_rejects_bad_line(self):
         with self.assertRaises(ValueError):

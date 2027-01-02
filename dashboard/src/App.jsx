@@ -73,7 +73,7 @@ export default function App() {
       >
         <AlertPanel
           alerts={alerts}
-          selectedAlertIndex={selectedAlertState?.index ?? null}
+          selectedAlertIndex={alerts.indexOf(selectedAlertState?.alert)}
           onSelectAlert={setSelectedAlertState}
         />
       </ErrorBoundary>

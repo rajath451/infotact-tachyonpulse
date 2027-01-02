@@ -13,6 +13,7 @@ from aggregator.security_guard import (
     ensure_attach_allowed,
     extract_safe_frame_labels,
     safe_detach_hook,
+    sanitize_text,
     strip_local_variables,
 )
 from sampler.blocker_hook import CoroBlockerHook
@@ -80,6 +81,31 @@ class TestSecurityGuard(unittest.IsolatedAsyncioTestCase):
         self.assertIn("[REDACTED]", sanitized["message"])
         # Original caller dict stays unmutated.
         self.assertIn("f_locals", raw_payload)
+
+    def test_preserves_safe_metrics_and_redacts_json_bearer_request_body(self) -> None:
+        raw_payload = {
+            "max_tokens": 512,
+            "total_tokens": 100,
+            "access_token": "tok_secret_123",
+            "request_body": {"user": "alice"},
+            "payload": "secret_body",
+            "headers": {"Cookie": "sid=abc"},
+            "cookies": {"session": "xyz"},
+            "frame": "auth.py:refresh_token:88",
+            "note": "Authorization header Bearer eyJhbGciOiJIUzI1NiJ9 end",
+        }
+        sanitized = strip_local_variables(raw_payload)
+        self.assertEqual(sanitized["max_tokens"], 512)
+        self.assertEqual(sanitized["total_tokens"], 100)
+        self.assertEqual(sanitized["frame"], "auth.py:refresh_token:88")
+        for blocked_key in ("access_token", "request_body", "payload", "headers", "cookies"):
+            self.assertNotIn(blocked_key, sanitized)
+        self.assertNotIn("eyJhbGciOiJIUzI1NiJ9", sanitized["note"])
+        self.assertIn("Bearer [REDACTED]", sanitized["note"])
+
+        json_redacted = sanitize_text('{"password": "abc123", "user": "ok"}')
+        self.assertEqual(json_redacted, '{"password": "[REDACTED]", "user": "ok"}')
+        self.assertEqual(sanitize_text("auth.py:refresh_token:88"), "auth.py:refresh_token:88")
 
     def test_extract_safe_frame_labels_omits_frame_locals(self) -> None:
         secret_var = "DO_NOT_LEAK_THIS_SECRET"  # noqa: F841 - intentionally in frame locals

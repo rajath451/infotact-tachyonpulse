@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import random
 import unittest
 
 import jsonschema
@@ -150,6 +151,29 @@ class TestPythonApiAndDiffEngine(unittest.TestCase):
         self.assertGreater(bench["rust_agg_median_ms"], 0.0)
         self.assertGreater(bench["rust_diff_median_ms"], 0.0)
         self.assertGreater(bench["rust_speedup_x"], 0.0)
+
+    @unittest.skipIf(not is_rust_available(), "tachyonpulse_aggregator Rust extension is not installed")
+    def test_rust_and_python_randomized_diff_parity(self) -> None:
+        """Verify Python fallback diff_stacks matches Rust diff_folded_trees without 0.01 rounding drift."""
+        # Fractional drift case: 33.334% -> 33.336% (raw delta +0.002% rounds to 0.0).
+        frac_base = ["main;route_x 33334", "main;other 66666"]
+        frac_target = ["main;route_x 33336", "main;other 66664"]
+        rust_frac = diff_stacks(frac_base, frac_target, use_rust=True)
+        py_frac = diff_stacks(frac_base, frac_target, use_rust=False)
+        rust_frac.pop("backend")
+        py_frac.pop("backend")
+        self.assertEqual(rust_frac, py_frac)
+
+        rng = random.Random(42)
+        stacks = ["a;b", "a;c", "d;e", "f;g", "h;i", "j;k", "l;m"]
+        for _ in range(200):
+            base = "\n".join(f"{s} {rng.randint(1, 97)}" for s in rng.sample(stacks, rng.randint(1, 7)))
+            target = "\n".join(f"{s} {rng.randint(1, 97)}" for s in rng.sample(stacks, rng.randint(1, 7)))
+            rust_out = diff_stacks(base, target, use_rust=True)
+            py_out = diff_stacks(base, target, use_rust=False)
+            rust_out.pop("backend")
+            py_out.pop("backend")
+            self.assertEqual(rust_out, py_out)
 
 
 if __name__ == "__main__":

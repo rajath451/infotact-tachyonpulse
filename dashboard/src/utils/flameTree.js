@@ -46,3 +46,19 @@ export function buildFlameTree(aggregates = [], rootName = "root") {
 
   return toTreeNode(root);
 }
+
+/** Zooms a newly built tree to `path` (frame names, root first) before it is drawn. */
+export function applyZoomPath(tree, path) {
+  if (path[0] !== tree.name) return;
+
+  let current = tree;
+  for (const name of path.slice(1)) {
+    const next = current.children.find((child) => child.name === name);
+    if (!next) return;
+    current.fade = true;
+    for (const child of current.children) {
+      child.hide = child !== next;
+    }
+    current = next;
+  }
+}

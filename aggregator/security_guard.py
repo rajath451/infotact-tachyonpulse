@@ -43,6 +43,10 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
         "api_key",
         "apikey",
         "authorization",
+        "pwd",
+        "private_key",
+        "session_id",
+        "sessionid",
         "cookie",
         "cookies",
         "credentials",
@@ -56,13 +60,16 @@ SENSITIVE_KEYS: frozenset[str] = frozenset(
 )
 
 _JSON_SECRET_RE = re.compile(
-    r'(?i)("[\w-]*(?:password|passwd|secret|token|api[_-]?key|authorization|request_body|payload)s?"\s*:\s*)"([^"]*)"'
+    r'(?i)("[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key|session[_-]?id|authorization|request_body|payload)s?"\s*:\s*)"((?:[^"\\]|\\.)*)"'
 )
 # Matches prefixed names too (access_token, db_password) and the scheme in "Bearer <token>".
 _SECRET_INLINE_RE = re.compile(
-    r"(?i)([\w-]*(?:password|passwd|secret|token|api[_-]?key|authorization)s?)"
-    r"[\"']?\s*([=:])\s*(?:(?:bearer|basic)\s+)?([^\s,;&\"'\}]+)"
+    r"(?i)([\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|private[_-]?key|session[_-]?id|authorization)s?)"
+    r"[\"']?\s*([=:])\s*(?:(?:bearer|basic)\s+)?"
+    r"(\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*'|[^\s,;&\"'\}]+)"
 )
+_COOKIE_RE = re.compile(r"(?i)(?<![\w:.])((?:set-)?cookie\s*:\s*)(?=[^;\s]*=)[^\r\n]+")
+_URL_PASSWORD_RE = re.compile(r"(?i)(\b[a-z][a-z0-9+.\-]*://[^\s:/@]*:)[^\s/@]+(?=@)")
 _BEARER_RE = re.compile(r"(?i)\b(Bearer|Basic)\s+(?!\[REDACTED\])([A-Za-z0-9\-._~+/]+=*)")
 
 
@@ -71,20 +78,23 @@ class SecurityGuardError(RuntimeError):
 
 
 def _is_sensitive_key(key: str) -> bool:
-    normalized = key.strip().lower()
+    # accessToken -> access_token, x-api-key -> x_api_key
+    normalized = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", key.strip()).lower().replace("-", "_")
     if normalized in SAFE_METRIC_KEYS:
         return False
     if normalized in SENSITIVE_KEYS:
         return True
     return any(
         marker in normalized
-        for marker in ("password", "secret", "api_key", "credential", "f_locals", "request_body")
+        for marker in ("password", "secret", "api_key", "private_key", "credential", "f_locals", "request_body")
     ) or normalized.endswith("_token") or normalized.startswith("token_")
 
 
 def sanitize_text(value: str) -> str:
     """Redact JSON secrets, inline key=value secrets, and standalone Bearer tokens safely."""
     cleaned = _JSON_SECRET_RE.sub(r'\1"[REDACTED]"', value)
+    cleaned = _COOKIE_RE.sub(r"\1[REDACTED]", cleaned)
+    cleaned = _URL_PASSWORD_RE.sub(r"\1[REDACTED]", cleaned)
 
     def _redact(match: re.Match[str]) -> str:
         # Keep "auth.py:refresh_token:88" intact: that is a file:function:line frame label.
@@ -94,7 +104,8 @@ def sanitize_text(value: str) -> str:
             and match.group(2) == ":"
             and match.group(3).isdigit()
         )
-        if is_frame_label or match.group(3) == "[REDACTED]":
+        is_metric = match.group(1).lower() in SAFE_METRIC_KEYS
+        if is_frame_label or is_metric or match.group(3).strip("\"'") == "[REDACTED]":
             return match.group(0)
         return f"{match.group(1)}{match.group(2)}[REDACTED]"
 

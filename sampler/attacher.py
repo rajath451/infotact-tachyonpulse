@@ -1,4 +1,5 @@
 """External PID attachment wrapper around Tachyon (profiling.sampling)."""
+import math
 import subprocess
 import sys
 import tempfile
@@ -26,10 +27,10 @@ def build_command(pid, freq, duration, output_path, python_exe=None,
         python_exe or sys.executable,
         "-m", "profiling.sampling", "attach",
         FLAG_RATE, f"{freq}hz",
-        FLAG_DURATION, str(int(duration)),
+        FLAG_DURATION, str(max(1, math.ceil(duration))),
         FLAG_COLLAPSED,
         FLAG_OUTPUT, str(output_path),
-        *mode_flags(mode, all_threads),
+        *mode_flags(mode, all_threads and not async_aware),
         *async_flags(async_aware, async_mode),
         str(pid),
     ]

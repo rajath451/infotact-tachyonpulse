@@ -19,7 +19,7 @@ def build_dump_command(pid, all_threads=True, async_aware=False,
                        async_mode="all", python_exe=None):
     """Build the Tachyon dump command line."""
     cmd = [python_exe or sys.executable, "-m", "profiling.sampling", "dump"]
-    if all_threads:
+    if all_threads and not async_aware:
         cmd.append(FLAG_ALL_THREADS)
     if async_aware:
         cmd += [FLAG_ASYNC_AWARE, FLAG_ASYNC_MODE, async_mode]

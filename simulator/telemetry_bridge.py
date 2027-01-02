@@ -12,6 +12,7 @@ Distinction between telemetry sources:
 """
 
 import asyncio
+from collections import deque
 import json
 import logging
 import os
@@ -23,6 +24,7 @@ from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from aggregator.profiler_session import ProfilerSession
+from aggregator.security_guard import sanitize_text
 from aggregator.telemetry_streamer import TelemetryStreamer
 from sampler.formatter import parse_folded_line
 from sampler.serializer import decode_batch
@@ -31,6 +33,15 @@ logger = logging.getLogger(__name__)
 
 LIVE_STREAM_INTERVAL_SECONDS = 2.0
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "docs" / "schema.json"
+
+
+def clean_folded_line(line: str) -> str | None:
+    """Return a safe 'stack count' line, or None when the line is not valid."""
+    parts = line.rsplit(maxsplit=1)
+    if len(parts) != 2 or not parts[1].isdecimal() or int(parts[1]) < 1:
+        return None
+    stack = ";".join(f.strip() for f in parts[0].split(";") if f.strip())
+    return f"{sanitize_text(stack)} {int(parts[1])}" if stack else None
 
 
 def _load_schema_validator() -> Draft202012Validator | None:
@@ -98,6 +109,14 @@ class ExternalFoldedIngestRequest(BaseModel):
             raise ValueError("Provide at least one item in 'lines' or 'batches'.")
         return self
 
+    @field_validator("lines")
+    @classmethod
+    def _validate_lines(cls, value: list[str]) -> list[str]:
+        for idx, line in enumerate(value):
+            if line.strip() and clean_folded_line(line) is None:
+                raise ValueError(f"Invalid folded-stack line at index {idx}")
+        return value
+
 
 class ExternalFoldedIngestResponse(BaseModel):
     """Response payload confirming external folded-stack ingestion."""
@@ -130,7 +149,7 @@ class LiveTelemetryBridge:
 
         self._session: ProfilerSession | None = None
         self._streamer: TelemetryStreamer | None = None
-        self._pending_external_lines: list[str] = []
+        self._pending_external_lines: deque[str] = deque(maxlen=50_000)
         self._broadcasters: list[Any] = []
         self._validator = _load_schema_validator()
 
@@ -182,8 +201,8 @@ class LiveTelemetryBridge:
                     session.capture_async_snapshot(loop=loop)
 
                 if self._pending_external_lines:
-                    lines = self._pending_external_lines
-                    self._pending_external_lines = []
+                    lines = list(self._pending_external_lines)
+                    self._pending_external_lines.clear()
                     # Offload large external folded-line parsing to a worker thread.
                     await asyncio.to_thread(session.ingest_folded_lines, lines)
             except ProcessLookupError as exc:
@@ -210,7 +229,7 @@ class LiveTelemetryBridge:
 
     async def ingest_external_lines(self, lines: list[str]) -> int:
         """Queue folded-stack lines from an external PID/thread sampler for streaming."""
-        cleaned = [line.strip() for line in lines if line and line.strip()]
+        cleaned = [c for line in lines if (c := clean_folded_line(line))]
         if not cleaned:
             return 0
 

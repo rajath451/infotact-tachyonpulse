@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 import os
 import sys
 import threading
@@ -118,7 +119,7 @@ class CoroBlockerHook:
         self._threshold_ns = int(self.threshold_ms * 1_000_000)
 
         self.alerts: list[dict[str, Any]] = []
-        self.slice_durations_ms: list[float] = []
+        self.slice_durations_ms: deque[float] = deque(maxlen=100_000)
         self._cooldown = BlockerCooldownTracker(cooldown_ms=self.cooldown_ms)
 
         self._tool_id: int | None = None
@@ -202,6 +203,12 @@ class CoroBlockerHook:
                     )
         return None
 
+    def _on_throw(self, code: CodeType, offset: int, _exc: Any = None) -> Any:
+        """Coroutine resumed by an exception, e.g. cancellation. Must not return DISABLE."""
+        if code.co_flags & _COROUTINE_FLAGS:
+            self._on_enter(code, offset)
+        return None
+
     def _on_unwind(self, code: CodeType, offset: int, exc: Any = None) -> Any:
         """Handle PY_UNWIND safely; CPython 3.12+ forbids returning DISABLE from exception unwinds."""
         result = self._on_exit(code, offset, exc)
@@ -224,10 +231,13 @@ class CoroBlockerHook:
         sys.monitoring.use_tool_id(tool_id, "tachyonpulse_blocker_hook")
 
         ev = sys.monitoring.events
-        events = ev.PY_START | ev.PY_RESUME | ev.PY_YIELD | ev.PY_RETURN | ev.PY_UNWIND
+        events = (
+            ev.PY_START | ev.PY_RESUME | ev.PY_THROW | ev.PY_YIELD | ev.PY_RETURN | ev.PY_UNWIND
+        )
 
         sys.monitoring.register_callback(tool_id, ev.PY_START, self._on_enter)
         sys.monitoring.register_callback(tool_id, ev.PY_RESUME, self._on_enter)
+        sys.monitoring.register_callback(tool_id, ev.PY_THROW, self._on_throw)
         sys.monitoring.register_callback(tool_id, ev.PY_YIELD, self._on_exit)
         sys.monitoring.register_callback(tool_id, ev.PY_RETURN, self._on_exit)
         sys.monitoring.register_callback(tool_id, ev.PY_UNWIND, self._on_unwind)
@@ -245,7 +255,9 @@ class CoroBlockerHook:
         ev = sys.monitoring.events
         try:
             sys.monitoring.set_events(tool_id, ev.NO_EVENTS)
-            for event_flag in (ev.PY_START, ev.PY_RESUME, ev.PY_YIELD, ev.PY_RETURN, ev.PY_UNWIND):
+            for event_flag in (
+                ev.PY_START, ev.PY_RESUME, ev.PY_THROW, ev.PY_YIELD, ev.PY_RETURN, ev.PY_UNWIND
+            ):
                 sys.monitoring.register_callback(tool_id, event_flag, None)
         finally:
             sys.monitoring.free_tool_id(tool_id)

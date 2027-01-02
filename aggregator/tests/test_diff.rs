@@ -157,7 +157,11 @@ fn test_double_rounding_drift_and_negative_zero_prevented() {
     assert_eq!(format_delta_pct(12.5), "+12.50%");
     assert_eq!(format_delta_pct(-5.0), "-5.00%");
     assert_eq!(format_delta_pct(-0.001), "0.00%");
-    assert_eq!(format_delta_pct(f64::NAN), "0.00%");
+    assert_eq!(format_delta_pct(f64::NAN), "N/A");
+    assert_eq!(format_delta_pct(f64::INFINITY), "N/A");
+    assert_eq!(format_delta_pct(f64::NEG_INFINITY), "N/A");
+    assert_eq!(format_delta_pct(1e12), "+100.00%");
+    assert_eq!(format_delta_pct(-1e12), "-100.00%");
 }
 
 #[test]

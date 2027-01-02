@@ -107,7 +107,7 @@ class HangSnapshotDumper:
 
         target_dir = Path(output_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
         out_path = target_dir / f"hang_{snapshot['pid']}_{stamp}.json"
         out_path.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
         return out_path
@@ -128,9 +128,32 @@ class HangSnapshotDumper:
             probe_fn(),
             name="tachyonpulse-health-probe",
         )
-        done, _pending = await asyncio.wait({probe_task}, timeout=timeout_sec)
+        # A frozen loop cannot time itself out, so a separate thread watches the clock.
+        finished = threading.Event()
+        frozen: list[dict[str, Any]] = []
 
-        if probe_task in done:
+        def _watch_for_freeze() -> None:
+            if not finished.wait(timeout_sec + 0.1):
+                frozen.append(
+                    self.capture_snapshot(
+                        reason=f"event_loop_blocked_over_{timeout_sec}s", loop=target_loop
+                    )
+                )
+
+        watchdog = threading.Thread(target=_watch_for_freeze, daemon=True)
+        watchdog.start()
+        try:
+            done, _pending = await asyncio.wait({probe_task}, timeout=timeout_sec)
+        finally:
+            finished.set()
+            watchdog.join()
+
+        if frozen:
+            snapshot = frozen[0]
+            reason = snapshot["reason"]
+            probe_task.cancel()
+            await asyncio.gather(probe_task, return_exceptions=True)
+        elif probe_task in done:
             exc = probe_task.exception()
             if exc is None:
                 return {"healthy": True, "reason": None, "snapshot": None, "saved_path": None}

@@ -45,6 +45,7 @@ export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
   const [liveAggregates, setLiveAggregates] = useState([]);
   const [liveAlerts, setLiveAlerts] = useState([]);
   const wsRef = useRef(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (useMock) {
@@ -55,8 +56,10 @@ export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
       return;
     }
 
+    let retryTimer = null;
     const socket = new WebSocket(wsUrl);
     wsRef.current = socket;
+    const windowStacks = []; // current window ke stacks
 
     socket.onopen = () => {
       setLiveStatus("connected");
@@ -87,7 +90,7 @@ export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
             .filter((item) => item.stack.length > 0 && item.count > 0);
 
           if (normalized.length > 0) {
-            setLiveAggregates((prev) => [...prev, ...normalized].slice(-200));
+            windowStacks.push(...normalized);
           }
 
           const nextPid = !Array.isArray(body)
@@ -100,6 +103,9 @@ export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
           const normalizedAlert = normalizeAlert(body, Date.now());
           setLiveAlerts((prev) => [normalizedAlert, ...prev].slice(0, 50));
         } else if (eventType === "status") {
+          if (windowStacks.length > 0 || body.status === "running") {
+            setLiveAggregates(windowStacks.splice(0));
+          }
           const nextPid = body.pid ?? body.metadata?.pid;
           if (nextPid !== undefined && nextPid !== null) {
             setLivePid(nextPid);
@@ -116,13 +122,16 @@ export function useTelemetry(wsUrl = DEFAULT_WS_URL) {
 
     socket.onclose = () => {
       setLiveStatus("disconnected");
+      retryTimer = window.setTimeout(() => setRetry((n) => n + 1), 2000);
     };
 
     return () => {
+      socket.onclose = null;
+      window.clearTimeout(retryTimer);
       socket.close();
       wsRef.current = null;
     };
-  }, [useMock, wsUrl, snapshot.pid]);
+  }, [useMock, wsUrl, snapshot.pid, retry]);
 
   const handleToggleMock = (nextUseMock) => {
     if (!nextUseMock) {
